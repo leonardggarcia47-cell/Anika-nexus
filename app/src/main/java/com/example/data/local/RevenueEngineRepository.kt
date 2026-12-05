@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.example.domain.BillingInterval
 import com.example.domain.FinancialInstrumentEngine
 import com.example.domain.LeadPipelineStage
+import com.example.domain.MasterControlOperatingEngine
 import com.example.domain.PaymentEnvironmentMode
 import com.example.domain.PaymentProviderType
 import com.example.domain.RevenueEngineCore
@@ -141,6 +142,56 @@ class RevenueEngineRepository(
             productDao.upsert(entity)
             logAudit("PRODUCT_CREATED", entity.productId, "INFO", "Added ${entity.sku}: ${entity.name} (${FinancialInstrumentEngine.formatUsdFromCents(priceCents)}).")
             entity
+        }
+    }
+
+    /**
+     * Publishes an approved immediate revenue opportunity into `rev_products` idempotently.
+     * Strictly blocks compliance-gated campaigns (e.g., audience rewards) until external legal terms,
+     * escrow funding, and fulfillment are satisfied.
+     */
+    suspend fun publishRevenueOpportunity(opportunityId: String): Result<RevProductEntity> {
+        val opp = MasterControlOperatingEngine.immediateRevenueOpportunities
+            .firstOrNull { it.opportunityId == opportunityId }
+            ?: return Result.failure(IllegalArgumentException("Unknown revenue opportunity '$opportunityId'."))
+        if (opp.isComplianceGated) {
+            logAudit(
+                "OPPORTUNITY_GATE_BLOCKED",
+                opportunityId,
+                "WARN",
+                "Blocked publishing '${opp.title}': legal terms, funding & fulfillment are PENDING."
+            )
+            return Result.failure(
+                IllegalStateException("'${opp.title}' is PENDING compliance gating (legal terms, funding & fulfillment required before activation).")
+            )
+        }
+        return runCatching {
+            db.withTransaction {
+                productDao.getById(opp.productId)?.let { return@withTransaction it }
+                val now = System.currentTimeMillis()
+                val entity = RevProductEntity(
+                    productId = opp.productId,
+                    sku = opp.sku,
+                    name = opp.title,
+                    tierLabel = opp.category.uppercase(Locale.US).take(24),
+                    verticalFocus = opp.targetCustomer.take(100),
+                    billingInterval = opp.billingInterval.name,
+                    priceCents = opp.priceCents,
+                    setupFeeCents = opp.setupFeeCents,
+                    summary = opp.summary,
+                    deliverablesPipe = opp.deliverables.joinToString("|"),
+                    createdAtMs = now,
+                    updatedAtMs = now
+                )
+                productDao.insertAllIgnore(listOf(entity))
+                logAudit(
+                    "OPPORTUNITY_PUBLISHED",
+                    entity.productId,
+                    "INFO",
+                    "Published ${opp.category} offer ${entity.sku} (${FinancialInstrumentEngine.formatUsdFromCents(entity.priceCents)})."
+                )
+                entity
+            }
         }
     }
 

@@ -129,6 +129,60 @@ class AnikaRepository(
         assetDao.deleteById(id)
     }
 
+    suspend fun validateAssetForBaseAnchoring(assetId: Long): Result<AssetEntity> {
+        val asset = assetDao.getById(assetId)
+            ?: return Result.failure(IllegalArgumentException("Asset #$assetId not found in registry."))
+        return com.example.domain.AssetValidationScanner.checkAnchorEligibility(asset)
+    }
+
+    suspend fun updateAssetTokenValuation(
+        assetId: Long,
+        tokenSymbol: String,
+        tokenSupply: Double,
+        tokenUnitPriceUsd: Double
+    ): Result<AssetEntity> {
+        val existing = assetDao.getById(assetId)
+            ?: return Result.failure(IllegalArgumentException("Asset #$assetId not found."))
+        val validation = AssetPreFlightValidator.validateParameters(
+            tokenSymbol = tokenSymbol,
+            tokenSupply = tokenSupply,
+            tokenUnitPriceUsd = tokenUnitPriceUsd,
+            title = existing.title,
+            requireTitle = false
+        )
+        if (!validation.isValid) {
+            return Result.failure(
+                IllegalArgumentException(validation.summaryMessage ?: "Invalid token valuation fields.")
+            )
+        }
+        val cleanSymbol = tokenSymbol.trim().uppercase()
+        val tokenValueUsd = tokenSupply * tokenUnitPriceUsd
+        val digest = AssetDigestUtils.computeAssetDigest(
+            title = existing.title,
+            tokenSymbol = cleanSymbol,
+            tokenSupply = tokenSupply,
+            tokenUnitPriceUsd = tokenUnitPriceUsd,
+            valuationUsd = existing.valuationUsd
+        )
+        assetDao.updateTokenValuation(
+            id = assetId,
+            tokenSymbol = cleanSymbol,
+            tokenSupply = tokenSupply,
+            tokenUnitPriceUsd = tokenUnitPriceUsd,
+            tokenValueUsd = tokenValueUsd,
+            sha256Digest = digest
+        )
+        return Result.success(
+            existing.copy(
+                tokenSymbol = cleanSymbol,
+                tokenSupply = tokenSupply,
+                tokenUnitPriceUsd = tokenUnitPriceUsd,
+                tokenValueUsd = tokenValueUsd,
+                sha256Digest = digest
+            )
+        )
+    }
+
     /**
      * Captures a send-time tx hash immediately into Room (never re-derived later).
      * Keeps Coinbase UUIDs separate from Base 0x hashes.
@@ -208,9 +262,44 @@ class AnikaRepository(
                 txDao.updateReceiptStatus(tx.id, finalStatus, parsed.blockNumber)
                 if (finalStatus == "CONFIRMED") {
                     if (tx.assetId != null) {
-                        assetDao.markAnchored(tx.assetId, tx.txHash, parsed.blockNumber)
+                        val eligibility = validateAssetForBaseAnchoring(tx.assetId)
+                        if (eligibility.isSuccess) {
+                            assetDao.markAnchored(tx.assetId, tx.txHash, parsed.blockNumber)
+                        } else {
+                            val reason = eligibility.exceptionOrNull()?.message
+                                ?: "Base Mainnet anchor blocked: missing token valuation fields."
+                            logDao.insert(
+                                VerificationLogEntity(
+                                    inputHash = tx.txHash,
+                                    rpcEndpoint = "local://schema-anchor-gate",
+                                    rawResponse = "{\"blocked\":true,\"assetId\":${tx.assetId}}",
+                                    missReason = reason,
+                                    isSuccess = false
+                                )
+                            )
+                        }
                     } else if (tx.note.contains("batch", ignoreCase = true)) {
-                        assetDao.markAllPendingAnchored(tx.txHash, parsed.blockNumber)
+                        val pending = assetDao.getAllOnce().filter { !it.isAnchored }
+                        val blocked = mutableListOf<String>()
+                        pending.forEach { candidate ->
+                            val check = com.example.domain.AssetValidationScanner.checkAnchorEligibility(candidate)
+                            if (check.isSuccess) {
+                                assetDao.markAnchored(candidate.id, tx.txHash, parsed.blockNumber)
+                            } else {
+                                blocked.add("${candidate.id}:${check.exceptionOrNull()?.message.orEmpty()}")
+                            }
+                        }
+                        if (blocked.isNotEmpty()) {
+                            logDao.insert(
+                                VerificationLogEntity(
+                                    inputHash = tx.txHash,
+                                    rpcEndpoint = "local://schema-anchor-gate",
+                                    rawResponse = "{\"blockedBatchCount\":${blocked.size}}",
+                                    missReason = "Batch anchor skipped ${blocked.size} asset(s) failing token valuation schema requirements.",
+                                    isSuccess = false
+                                )
+                            )
+                        }
                     }
                 }
                 return

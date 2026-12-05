@@ -77,7 +77,7 @@ fun RevenueEngineScreen(
         }
     }
 
-    val tabs = listOf("Dashboard", "Catalog & Site", "Leads & CRM", "Checkout", "Service & Refunds", "Muse AI")
+    val tabs = listOf("Master Control", "Dashboard", "Catalog & Site", "Leads & CRM", "Checkout", "Service & Refunds", "Muse AI")
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -154,11 +154,12 @@ fun RevenueEngineScreen(
             }
 
             when (state.selectedTab) {
-                0 -> RevenueDashboardTab(state, viewModel, onNavigateToRoute)
-                1 -> RevenueCatalogTab(state, viewModel)
-                2 -> RevenueLeadsAndCrmTab(state, viewModel)
-                3 -> RevenueCheckoutAndBillingTab(state, viewModel)
-                4 -> RevenueServiceAndRefundsTab(state, viewModel)
+                0 -> MasterControlOperatingTab(state, viewModel, onNavigateToRoute)
+                1 -> RevenueDashboardTab(state, viewModel, onNavigateToRoute)
+                2 -> RevenueCatalogTab(state, viewModel)
+                3 -> RevenueLeadsAndCrmTab(state, viewModel)
+                4 -> RevenueCheckoutAndBillingTab(state, viewModel)
+                5 -> RevenueServiceAndRefundsTab(state, viewModel)
                 else -> AutonomousMuseCommercialTab(state, viewModel)
             }
         }

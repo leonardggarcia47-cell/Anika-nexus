@@ -866,6 +866,38 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateAssetTokenValuation(
+        assetId: Long,
+        tokenSymbol: String,
+        tokenSupply: Double,
+        tokenUnitPriceUsd: Double
+    ) {
+        viewModelScope.launch {
+            repository.updateAssetTokenValuation(
+                assetId = assetId,
+                tokenSymbol = tokenSymbol,
+                tokenSupply = tokenSupply,
+                tokenUnitPriceUsd = tokenUnitPriceUsd
+            ).fold(
+                onSuccess = { updated ->
+                    liveChainState.update {
+                        it.copy(
+                            assetPreflightError = null,
+                            assetContractStatus = "Schema repaired for '${updated.title}' (${updated.tokenSymbol}). Eligible for Base Mainnet anchoring.",
+                            statusBanner = "Updated token valuation for ${updated.tokenSymbol}."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "Failed to update token valuation fields."
+                    liveChainState.update {
+                        it.copy(assetPreflightError = msg, statusBanner = msg)
+                    }
+                }
+            )
+        }
+    }
+
     fun captureSendTimeTransaction(
         sendTimeTxHash: String?,
         coinbaseTxId: String?,
@@ -874,6 +906,21 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val target = liveChainState.value.activeWalletAddress
         viewModelScope.launch {
+            if (assetId != null) {
+                val eligibility = repository.validateAssetForBaseAnchoring(assetId)
+                if (eligibility.isFailure) {
+                    val errMsg = eligibility.exceptionOrNull()?.message
+                        ?: "Base Mainnet anchor blocked: tokenSymbol, tokenSupply, and tokenUnitPriceUSD are required."
+                    liveChainState.update {
+                        it.copy(
+                            assetPreflightError = errMsg,
+                            assetContractStatus = null,
+                            statusBanner = errMsg
+                        )
+                    }
+                    return@launch
+                }
+            }
             val saved = repository.captureTransactionAndPoll(
                 sendTimeTxHash = sendTimeTxHash,
                 coinbaseTxId = coinbaseTxId,

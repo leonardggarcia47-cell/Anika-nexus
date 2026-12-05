@@ -21,6 +21,7 @@ import com.example.data.local.SuperBuildRepository
 import com.example.domain.BillingInterval
 import com.example.domain.FinancialInstrumentEngine
 import com.example.domain.LeadPipelineStage
+import com.example.domain.MasterControlOperatingEngine
 import com.example.domain.MetaMuseBackbone
 import com.example.domain.MuseCommercialWorkflow
 import com.example.domain.PaymentEnvironmentMode
@@ -196,7 +197,7 @@ class RevenueEngineViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
-    fun selectTab(index: Int) = local.update { it.copy(selectedTab = index.coerceIn(0, 5)) }
+    fun selectTab(index: Int) = local.update { it.copy(selectedTab = index.coerceIn(0, 6)) }
     fun clearMessages() = local.update { it.copy(errorMessage = null, infoMessage = null) }
     fun dismissModal() = local.update { it.copy(modalTitle = null, modalBody = null) }
     fun openModal(title: String, body: String) = local.update { it.copy(modalTitle = title, modalBody = body) }
@@ -545,6 +546,27 @@ class RevenueEngineViewModel(application: Application) : AndroidViewModel(applic
             serviceCount = MetaMuseBackbone.canonicalServiceRegistry.size
         )
         openModal("Revenue Engine v1.0 Commercial Report", md)
+    }
+
+    fun publishRevenueOpportunity(opportunityId: String) {
+        viewModelScope.launch {
+            local.update { it.copy(isBusy = true) }
+            repo.publishRevenueOpportunity(opportunityId).fold(
+                onSuccess = { p -> local.update { it.copy(isBusy = false, infoMessage = "Published ${p.sku} to catalog (TEST MODE billing default).") } },
+                onFailure = { ex -> local.update { it.copy(isBusy = false, errorMessage = ex.message) } }
+            )
+        }
+    }
+
+    fun openMasterControlReport() {
+        val s = uiState.value
+        val md = MasterControlOperatingEngine.buildMasterControlBriefMarkdown(
+            dashboard = s.dashboard,
+            mode = s.activePaymentMode,
+            activeCatalogCount = s.products.count { it.isActive },
+            isSignedIn = s.isSignedIn
+        )
+        openModal("ANIKA NEXUS — Master Control Brief", md)
     }
 
     fun openContractJson() {

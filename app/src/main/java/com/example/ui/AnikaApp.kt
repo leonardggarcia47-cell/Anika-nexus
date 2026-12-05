@@ -725,6 +725,7 @@ fun AnikaApp(
                                     )
                                 },
                                 onPublishAssetToContract = viewModel::publishAssetToSmartContract,
+                                onUpdateAssetValuation = viewModel::updateAssetTokenValuation,
                                 onDismissPreflightMessages = viewModel::dismissAssetPreflightMessages,
                                 onCapitalizeAppraisedAsset = viewModel::capitalizeAppraisedAsset,
                                 onAskGeminiAppraisalRationale = viewModel::askGeminiAppraisalRationale,

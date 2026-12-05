@@ -15,6 +15,23 @@ interface AssetDao {
     @Query("SELECT * FROM assets ORDER BY createdAt DESC")
     suspend fun getAllOnce(): List<AssetEntity>
 
+    @Query("SELECT * FROM assets WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): AssetEntity?
+
+    @Query(
+        "UPDATE assets SET tokenSymbol = :tokenSymbol, tokenSupply = :tokenSupply, " +
+            "tokenUnitPriceUsd = :tokenUnitPriceUsd, tokenValueUsd = :tokenValueUsd, " +
+            "sha256Digest = :sha256Digest WHERE id = :id"
+    )
+    suspend fun updateTokenValuation(
+        id: Long,
+        tokenSymbol: String,
+        tokenSupply: Double,
+        tokenUnitPriceUsd: Double,
+        tokenValueUsd: Double,
+        sha256Digest: String
+    )
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(asset: AssetEntity): Long
 
