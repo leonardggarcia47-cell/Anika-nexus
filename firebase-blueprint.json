@@ -1,0 +1,129 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile in the Google Anika Nexus ecosystem",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated user's Google UID" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "email": { "type": "string", "format": "email", "description": "User Google account email" },
+        "cashAppTag": { "type": "string", "description": "Cash App routing cashtag ($leonardgg100)" },
+        "walletAddress": { "type": "string", "description": "Base L2 EVM wallet address" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "VaultAsset": {
+      "title": "VaultAsset",
+      "description": "Appraised intellectual property asset registered in the vault",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Google UID" },
+        "title": { "type": "string", "description": "IP Title (song/catalog/patent)" },
+        "artist": { "type": "string", "description": "Artist/Creator handle" },
+        "category": { "type": "string", "description": "IP category classification" },
+        "valuationUsd": { "type": "number", "description": "Appraised fair market value in USD" },
+        "tokenSupply": { "type": "number", "description": "Fractionalized token supply" },
+        "tokenUnitPriceUSD": { "type": "number", "description": "Unit price per token" },
+        "tokenSymbol": { "type": "string", "description": "Token ticker symbol" },
+        "qualityRating": { "type": "string", "description": "Appraisal quality rating (AAA, AA, A, BBB)" },
+        "syncLicensingUpsideUsd": { "type": "number", "description": "Projected sync licensing upside" },
+        "status": { "type": "string", "description": "Registration/capitalization status" },
+        "txHash": { "type": "string", "description": "Base L2 transaction hash if broadcast" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "title", "category", "valuationUsd", "createdAt"]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "On-chain ledger transaction record for Base Mainnet L2 operations",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Originator Google UID" },
+        "txHash": { "type": "string", "description": "EVM transaction hash (0x...)" },
+        "status": { "type": "string", "description": "Transaction status (CONFIRMED, BROADCASTING, FAILED)" },
+        "assetId": { "type": "string", "description": "Target asset ID or contract identifier" },
+        "network": { "type": "string", "description": "Network name or chain ID" },
+        "amountUsd": { "type": "number", "description": "Transaction value in USD" },
+        "memo": { "type": "string", "description": "Transaction memo or purpose" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "txHash", "status", "createdAt"]
+    },
+    "SplitAgreement": {
+      "title": "SplitAgreement",
+      "description": "Royalty and revenue waterfall allocation agreement",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Google UID" },
+        "tierId": { "type": "string", "description": "Split tier identifier" },
+        "tierName": { "type": "string", "description": "Split tier display name" },
+        "leonardSplitPct": { "type": "number", "description": "Leonard ($leonardgg100) split percentage" },
+        "anikaSplitPct": { "type": "number", "description": "Anika Incorporated split percentage" },
+        "googleSplitPct": { "type": "number", "description": "Google Ecosystem split percentage" },
+        "leonardTag": { "type": "string", "description": "Cash App recipient cashtag" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "tierId", "leonardSplitPct", "createdAt"]
+    },
+    "WorkspaceProject": {
+      "title": "WorkspaceProject",
+      "description": "User workspace project metadata (never stores private keys)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Google UID" },
+        "name": { "type": "string", "description": "Workspace project name" },
+        "moduleType": { "type": "string", "description": "Target module focus" },
+        "targetNetwork": { "type": "string", "description": "Target Base chain label" },
+        "notes": { "type": "string", "description": "Engineering notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "name", "moduleType", "targetNetwork", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and engineering audit log event",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Originator Google UID" },
+        "category": { "type": "string", "description": "Audit category" },
+        "action": { "type": "string", "description": "Action name" },
+        "detail": { "type": "string", "description": "Action detail" },
+        "severity": { "type": "string", "description": "INFO, WARN, or ERROR" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "category", "action", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile document"
+    },
+    "/users/{userId}/vault_assets/{assetId}": {
+      "schema": { "$ref": "#/entities/VaultAsset" },
+      "description": "Vault IP assets owned by the user"
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/TransactionRecord" },
+      "description": "Base L2 transactions executed by the user"
+    },
+    "/users/{userId}/split_agreements/{agreementId}": {
+      "schema": { "$ref": "#/entities/SplitAgreement" },
+      "description": "Split allocation agreements established by the user"
+    },
+    "/users/{userId}/workspace_projects/{projectId}": {
+      "schema": { "$ref": "#/entities/WorkspaceProject" },
+      "description": "Workspace projects owned by the user"
+    },
+    "/users/{userId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable security and operational audit logs"
+    }
+  }
+}

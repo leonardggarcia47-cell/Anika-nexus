@@ -1,0 +1,8 @@
+{
+  "name": "Anika Nexus",
+  "description": "Anika Incorporated \u0026 Garcia Holdings LLC asset capitalization ledger, Base Mainnet (8453) RPC telemetry \u0026 receipt verifier, local Wi-Fi QR terminal, and Partner Submission Dossier exporter.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
