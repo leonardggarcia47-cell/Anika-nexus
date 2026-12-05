@@ -77,6 +77,7 @@ import com.example.ui.components.StatusTone
 import com.example.ui.screens.AiStudioAssistantScreen
 import com.example.ui.screens.AnikaPhoneScreen
 import com.example.ui.screens.AnikaToolsScreen
+import com.example.ui.screens.AppBuilderCommandScreen
 import com.example.ui.screens.BaseDevWorkspaceScreen
 import com.example.ui.screens.BaseWalletScreen
 import com.example.ui.screens.ChainStateSyncScreen
@@ -107,6 +108,7 @@ const val ROUTE_WORKBENCH = "studio_workbench"
 const val ROUTE_FINANCE_DEPT = "finance_department"
 const val ROUTE_NEXUS_ECOSYSTEM = "nexus_ecosystem"
 const val ROUTE_META_MUSE_V9 = "meta_muse_v9"
+const val ROUTE_APP_BUILDER = "app_builder_command"
 const val ROUTE_WALLET = "base_wallet"
 const val ROUTE_VERIFIER = "verifier_qr"
 const val ROUTE_DIAGNOSTICS = "diagnostics_dossier"
@@ -506,6 +508,9 @@ fun AnikaApp(
                                 },
                                 onOpenMetaMuseV9 = {
                                     navController.navigate(ROUTE_META_MUSE_V9) { launchSingleTop = true }
+                                },
+                                onOpenAppBuilder = {
+                                    navController.navigate(ROUTE_APP_BUILDER) { launchSingleTop = true }
                                 }
                             )
                         }
@@ -600,6 +605,9 @@ fun AnikaApp(
                                 },
                                 onOpenMetaMuseV9 = {
                                     navController.navigate(ROUTE_META_MUSE_V9) { launchSingleTop = true }
+                                },
+                                onOpenAppBuilder = {
+                                    navController.navigate(ROUTE_APP_BUILDER) { launchSingleTop = true }
                                 }
                             )
                         }
@@ -889,6 +897,13 @@ fun AnikaApp(
                                 onNavigateToRoute = { targetRoute ->
                                     navController.navigate(targetRoute) { launchSingleTop = true }
                                 }
+                            )
+                        }
+                        composable(ROUTE_APP_BUILDER) {
+                            val appBuilderVm: AppBuilderViewModel = viewModel()
+                            AppBuilderCommandScreen(
+                                viewModel = appBuilderVm,
+                                onNavigateBack = { navController.popBackStack() }
                             )
                         }
                     }

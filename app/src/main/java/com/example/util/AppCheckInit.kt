@@ -7,6 +7,7 @@ import com.example.BuildConfig
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
 
 private const val TAG = "AppCheckInit"
@@ -44,23 +45,29 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             )
             Log.d(TAG, "DebugAppCheckProviderFactory installed.")
         } else {
-            val resId = context.resources.getIdentifier(
-                RECAPTCHA_SITE_KEY_RES,
-                "string",
-                context.packageName
-            )
-            if (resId != 0) {
-                val siteKey = context.getString(resId)
-                if (siteKey.isNotBlank()) {
-                    FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                        RecaptchaAppCheckProviderFactory.getInstance(siteKey)
-                    )
-                    Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
-                } else {
-                    Log.e(TAG, "recaptcha_site_key resource string is blank.")
+            // Production on Android: Use PlayIntegrityAppCheckProviderFactory (Google Play Integrity)
+            // with graceful fallback to reCAPTCHA if a custom site key is supplied.
+            try {
+                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                    PlayIntegrityAppCheckProviderFactory.getInstance()
+                )
+                Log.d(TAG, "PlayIntegrityAppCheckProviderFactory installed successfully.")
+            } catch (playIntegrityEx: Exception) {
+                Log.w(TAG, "PlayIntegrityAppCheckProviderFactory installation error, trying fallback", playIntegrityEx)
+                val resId = context.resources.getIdentifier(
+                    RECAPTCHA_SITE_KEY_RES,
+                    "string",
+                    context.packageName
+                )
+                if (resId != 0) {
+                    val siteKey = context.getString(resId)
+                    if (siteKey.isNotBlank()) {
+                        FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                            RecaptchaAppCheckProviderFactory.getInstance(siteKey)
+                        )
+                        Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
+                    }
                 }
-            } else {
-                Log.e(TAG, "recaptcha_site_key string resource not found in package.")
             }
         }
     } catch (e: Exception) {

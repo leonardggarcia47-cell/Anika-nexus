@@ -413,6 +413,39 @@ private fun AuthAndAppCheckTabCard(
                     Text("COPY AUTHORIZATION BEARER HEADER")
                 }
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Play Integrity Registration Fingerprint (SHA-256):",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "37:D4:BC:31:5A:8E:DD:82:66:BB:1E:4D:2E:F9:DD:A6:2C:44:C8:50:D5:67:A8:B1:58:81:67:48:CC:EA:05:45",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = {
+                    copyBackendText(
+                        context,
+                        "App Check SHA-256",
+                        "37:D4:BC:31:5A:8E:DD:82:66:BB:1E:4D:2E:F9:DD:A6:2C:44:C8:50:D5:67:A8:B1:58:81:67:48:CC:EA:05:45"
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_copy_sha256_appcheck")
+            ) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("COPY SHA-256 FOR PLAY INTEGRITY")
+            }
         }
     }
 }

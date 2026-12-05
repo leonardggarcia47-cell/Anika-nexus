@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDone
@@ -87,7 +88,8 @@ fun CloudAndOpsHubScreen(
     onOpenWorkbench: () -> Unit = {},
     onOpenFinanceDept: () -> Unit = {},
     onOpenNexusEcosystem: () -> Unit = {},
-    onOpenMetaMuseV9: () -> Unit = {}
+    onOpenMetaMuseV9: () -> Unit = {},
+    onOpenAppBuilder: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -342,16 +344,28 @@ fun CloudAndOpsHubScreen(
                     ) {
                         Icon(
                             Icons.Filled.AutoAwesome,
-                            contentDescription = "Open Meta Muse v9.0 Command Center",
+                            contentDescription = "Open Meta Muse v9.1 Command Center",
                             tint = Color.Black,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            "Meta Muse v9.0 Command Center (Backbone · Queue · Sentinel)",
+                            "Meta Muse v9.1 Command Center (Backbone · Queue · Sentinel)",
                             color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
+                    }
+                    OutlinedButton(
+                        onClick = onOpenAppBuilder,
+                        modifier = Modifier.fillMaxWidth().testTag("btn_hub_app_builder")
+                    ) {
+                        Icon(
+                            Icons.Filled.AccountTree,
+                            contentDescription = "Open App Builder Command Center",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("App Builder Command Center (Lovable · Replit · GitHub)")
                     }
                 }
             }

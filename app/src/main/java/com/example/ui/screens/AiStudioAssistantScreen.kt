@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
@@ -101,7 +102,8 @@ fun AiStudioAssistantScreen(
     onOpenWorkbench: () -> Unit = {},
     onOpenFinanceDept: () -> Unit = {},
     onOpenNexusEcosystem: () -> Unit = {},
-    onOpenMetaMuseV9: () -> Unit = {}
+    onOpenMetaMuseV9: () -> Unit = {},
+    onOpenAppBuilder: () -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf("Dashboard & Projects", "Gemini Studio", "Services & Acceptance", "Settings & Security")
@@ -157,7 +159,8 @@ fun AiStudioAssistantScreen(
                 onOpenWorkbench = onOpenWorkbench,
                 onOpenFinanceDept = onOpenFinanceDept,
                 onOpenNexusEcosystem = onOpenNexusEcosystem,
-                onOpenMetaMuseV9 = onOpenMetaMuseV9
+                onOpenMetaMuseV9 = onOpenMetaMuseV9,
+                onOpenAppBuilder = onOpenAppBuilder
             )
             1 -> GeminiStudioChatTab(
                 aiStudioState = aiStudioState,
@@ -198,7 +201,8 @@ private fun DashboardAndProjectsTab(
     onOpenWorkbench: () -> Unit,
     onOpenFinanceDept: () -> Unit,
     onOpenNexusEcosystem: () -> Unit,
-    onOpenMetaMuseV9: () -> Unit = {}
+    onOpenMetaMuseV9: () -> Unit = {},
+    onOpenAppBuilder: () -> Unit = {}
 ) {
     val hw = AiStudioEngine.hardwareProfile
     var projectName by rememberSaveable { mutableStateOf("") }
@@ -369,12 +373,24 @@ private fun DashboardAndProjectsTab(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.AutoAwesome,
-                            contentDescription = "Open Meta Muse v9.0 Command Center",
+                            contentDescription = "Open Meta Muse v9.1 Command Center",
                             tint = Color.Black,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Meta Muse v9.0", color = Color.Black, fontWeight = FontWeight.Bold)
+                        Text("Meta Muse v9.1", color = Color.Black, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = onOpenAppBuilder,
+                        modifier = Modifier.testTag("btn_dash_open_app_builder")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AccountTree,
+                            contentDescription = "Open App Builder Command Center",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("App Builder v9.1")
                     }
                 }
             }

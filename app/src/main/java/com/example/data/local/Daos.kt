@@ -281,3 +281,64 @@ interface MuseGovernanceGateDao {
     suspend fun updatePauseState(gateKey: String, isPaused: Boolean, approver: String?, rationale: String?, updatedAtMs: Long = System.currentTimeMillis())
 }
 
+@Dao
+interface ExternalAppRegistryDao {
+    @Query("SELECT * FROM external_app_registry ORDER BY updatedAtMs DESC")
+    fun observeAll(): Flow<List<ExternalAppRegistryEntity>>
+
+    @Query("SELECT * FROM external_app_registry ORDER BY updatedAtMs DESC")
+    suspend fun getAllOnce(): List<ExternalAppRegistryEntity>
+
+    @Query("SELECT * FROM external_app_registry WHERE applicationId = :applicationId LIMIT 1")
+    suspend fun getById(applicationId: String): ExternalAppRegistryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(app: ExternalAppRegistryEntity)
+
+    @Query("UPDATE external_app_registry SET buildStatus = :buildStatus, applicationUrl = :appUrl, updatedAtMs = :updatedAtMs WHERE applicationId = :applicationId")
+    suspend fun updateDeploymentStatus(applicationId: String, buildStatus: String, appUrl: String, updatedAtMs: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM external_app_registry WHERE applicationId = :applicationId")
+    suspend fun deleteById(applicationId: String)
+}
+
+@Dao
+interface ExternalAppSyncLogDao {
+    @Query("SELECT * FROM external_app_sync_logs ORDER BY timestampMs DESC LIMIT 200")
+    fun observeRecent(): Flow<List<ExternalAppSyncLogEntity>>
+
+    @Query("SELECT auditDigest FROM external_app_sync_logs ORDER BY id DESC LIMIT 1")
+    suspend fun getLatestDigest(): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(log: ExternalAppSyncLogEntity): Long
+
+    @Query("DELETE FROM external_app_sync_logs")
+    suspend fun clearAll()
+}
+
+@Dao
+interface ExternalAppApprovalDao {
+    @Query("SELECT * FROM external_app_approvals ORDER BY CASE decisionStatus WHEN 'PENDING_HUMAN_REVIEW' THEN 0 ELSE 1 END ASC, createdAtMs DESC")
+    fun observeAll(): Flow<List<ExternalAppApprovalEntity>>
+
+    @Query("SELECT * FROM external_app_approvals WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): ExternalAppApprovalEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(approval: ExternalAppApprovalEntity): Long
+
+    @Query("UPDATE external_app_approvals SET decisionStatus = :status, approverName = :approver, decisionRationale = :rationale, auditDigest = :digest, decidedAtMs = :decidedAtMs WHERE id = :id")
+    suspend fun recordDecision(
+        id: Long,
+        status: String,
+        approver: String,
+        rationale: String,
+        digest: String,
+        decidedAtMs: Long = System.currentTimeMillis()
+    )
+
+    @Query("DELETE FROM external_app_approvals WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+

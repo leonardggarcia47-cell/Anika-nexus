@@ -64,7 +64,11 @@
     <string name="nexus_ecosystem_subtitle">status.sh · Live Probes · Brief 2026-09-18</string>
     <string name="nexus_ecosystem_cd">Open NEXUS Brain Connection Ecosystem</string>
     <string name="nexus_ecosystem_back_cd">Back from NEXUS Brain Ecosystem</string>
-    <string name="meta_muse_v9_title">META MUSE v9.0 COMMAND CENTER</string>
+    <string name="meta_muse_v9_title">META MUSE v9.1 COMMAND CENTER</string>
     <string name="meta_muse_v9_subtitle">Consolidated Service Registry, Persistent Queue &amp; Sentinel Gate</string>
-    <string name="meta_muse_v9_cd">Open Meta Muse v9.0 Command Center</string>
+    <string name="meta_muse_v9_cd">Open Meta Muse v9.1 Command Center</string>
+    <string name="app_builder_title">ANIKA APP BUILDER COMMAND CENTER</string>
+    <string name="app_builder_subtitle">Meta Muse v9.1 · Lovable · Replit · GitHub · GitLab Connectivity Engine</string>
+    <string name="app_builder_cd">Open Anika App Builder Command Center</string>
+    <string name="app_builder_back_cd">Back from App Builder Command Center</string>
 </resources>

@@ -75,7 +75,7 @@ object MetaMuseBackbone {
     const val PLATFORM_PACKAGE_ACTUAL = "com.aistudio.anikanexus.osckyd"
     const val PLATFORM_NAMESPACE_ACTUAL = "com.example"
     const val ROOM_VERSION_BASELINE = 5
-    const val ROOM_VERSION_MIGRATED = 6
+    const val ROOM_VERSION_MIGRATED = 7
     const val TARGET_DEVICE = "Motorola moto g (2025) XT2513V"
 
     /**
@@ -147,7 +147,8 @@ object MetaMuseBackbone {
     }
 
     /**
-     * Comprehensive inventory of all 20 existing routes and domain engines mapped to Meta Muse v9.0
+     * Comprehensive inventory of all 25 routes and domain engines mapped to Meta Muse v9.1
+     * (20 core v9.0 entries + 5 v9.1 App Builder Connectivity Engine services).
      */
     val canonicalServiceRegistry: List<ServiceRegistryEntry> = listOf(
         ServiceRegistryEntry(
@@ -355,6 +356,56 @@ object MetaMuseBackbone {
             canonicalV9Owner = "SentinelGovernanceGate",
             currentStatus = MuseCapabilityStatus.OPERATIONAL,
             evidenceNote = "Strictly enforces PAID_ADS_PAUSED default, zero ad SDKs, and manual human authorization."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_LOVABLE_ADAPTER",
+            name = "lovable.platform.adapter",
+            category = MuseModuleCategory.SKILL_AND_PRODUCT_FACTORIES,
+            targetRoute = "app_builder_command",
+            sourceArtifacts = listOf("AppBuilderPlatformAdapters.kt", "AppBuilderCredentialVault.kt"),
+            canonicalV9Owner = "AppBuilderConnectivityEngine",
+            currentStatus = MuseCapabilityStatus.IMPLEMENTED,
+            evidenceNote = "Authenticated Lovable HTTPS/MCP JSON-RPC 2.0 adapter with Keystore AES-256-GCM credential vault and GitHub sync discovery; awaits user token."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_REPLIT_ADAPTER",
+            name = "replit.platform.adapter",
+            category = MuseModuleCategory.SKILL_AND_PRODUCT_FACTORIES,
+            targetRoute = "app_builder_command",
+            sourceArtifacts = listOf("AppBuilderPlatformAdapters.kt", "AppIntelligenceEngine.kt"),
+            canonicalV9Owner = "AppBuilderConnectivityEngine",
+            currentStatus = MuseCapabilityStatus.OPERATIONAL,
+            evidenceNote = "Strictly honest repository-workflow adapter (GitHub/GitLab .replit, replit.nix, *.replit.app HTTPS probes + optional official MCP endpoint); zero undocumented APIs."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_EXTERNAL_APP_REGISTRY",
+            name = "anika.external.app.registry",
+            category = MuseModuleCategory.COMMAND_CENTER,
+            targetRoute = "app_builder_command",
+            sourceArtifacts = listOf("Entities.kt", "Daos.kt", "AppBuilderRepository.kt", "AnikaDatabase.kt"),
+            canonicalV9Owner = "AppBuilderConnectivityEngine",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "19-field external application inventory backed by Room MIGRATION_6_7 with SHA-256 hash-chained audit logs; verified in AppBuilderConnectivityTest."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_APP_BUILDER_BRIDGE",
+            name = "anika.app.builder.bridge",
+            category = MuseModuleCategory.COMMAND_CENTER,
+            targetRoute = "app_builder_command",
+            sourceArtifacts = listOf("AppIntelligenceEngine.kt", "AppBuilderPlatformAdapters.kt", "AppBuilderWorkflowTabs.kt"),
+            canonicalV9Owner = "AppBuilderConnectivityEngine",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "12-step authorized cross-platform workflow with isolated muse/v91-* branching, branch protection, and human approval queue."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_APP_INTELLIGENCE",
+            name = "anika.application.intelligence",
+            category = MuseModuleCategory.CORPORATE_INTELLIGENCE,
+            targetRoute = "app_builder_command",
+            sourceArtifacts = listOf("AppIntelligenceEngine.kt", "AppBuilderViewModel.kt"),
+            canonicalV9Owner = "AppBuilderConnectivityEngine",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Static stack, DB schema, API endpoint, dependency/security audit, duplicate detection, health score, and secret-redacted Gemini upgrade plans."
         )
     )
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Check
@@ -120,13 +121,13 @@ fun MetaMuseCommandScreen(
                 title = {
                     Column {
                         Text(
-                            text = "Meta Muse v9.0 Command Center",
+                            text = "Meta Muse v9.1 Command Center",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
                         Text(
-                            text = "Consolidated Backbone · Sentinel Gate · Dec 25 Milestone",
+                            text = "Consolidated Backbone · App Builder Engine · Sentinel Gate",
                             style = MaterialTheme.typography.labelSmall,
                             color = ElectricVolt,
                             fontFamily = FontFamily.Monospace
@@ -175,11 +176,40 @@ fun MetaMuseCommandScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 Text(
-                    text = "Live Baseline: com.aistudio.anikanexus.osckyd · Room v5->v6 Non-Destructive · Motorola moto g (2025)",
+                    text = "Live Baseline: com.aistudio.anikanexus.osckyd · Room v5->v7 Non-Destructive · Motorola moto g (2025)",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF9CA3AF),
                     fontFamily = FontFamily.Monospace
                 )
+            }
+
+            // Quick-launch to Meta Muse v9.1 App Builder Command Center
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Button(
+                    onClick = { onNavigateToRoute("app_builder_command") },
+                    colors = ButtonDefaults.buttonColors(containerColor = ElectricVolt),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("btn_muse_open_app_builder")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AccountTree,
+                        contentDescription = "Open App Builder Command Center",
+                        tint = Color.Black,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Open App Builder Command Center (Lovable · Replit · GitHub)",
+                        color = Color.Black,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
             }
 
             // Top KPI Summary
@@ -262,8 +292,8 @@ private fun RegistryAndMapTab(
     ) {
         item {
             SectionHeader(
-                title = "CANONICAL SERVICE REGISTRY (20 ROUTES)",
-                subtitle = "Unified v9.0 inventory mapping legacy v5–v8 modules"
+                title = "CANONICAL SERVICE REGISTRY (${MetaMuseBackbone.canonicalServiceRegistry.size} SERVICES)",
+                subtitle = "Unified v9.1 inventory mapping core modules & App Builder engines"
             )
         }
 
@@ -274,7 +304,7 @@ private fun RegistryAndMapTab(
                     FilterChip(
                         selected = uiState.selectedCategory == null,
                         onClick = { viewModel.selectCategory(null) },
-                        label = { Text("All (20)") },
+                        label = { Text("All (${MetaMuseBackbone.canonicalServiceRegistry.size})") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = ElectricVolt,
                             selectedLabelColor = Color.Black

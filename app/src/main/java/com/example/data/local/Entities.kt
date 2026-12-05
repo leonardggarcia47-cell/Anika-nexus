@@ -197,3 +197,67 @@ data class MuseGovernanceGateEntity(
     val lastUpdatedAtMs: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "external_app_registry")
+data class ExternalAppRegistryEntity(
+    @PrimaryKey val applicationId: String,
+    val applicationName: String,
+    val platformOrigin: String, // LOVABLE, REPLIT, GITHUB, GITLAB, HYBRID_SYNCED
+    val workspaceId: String = "",
+    val projectId: String = "",
+    val repositoryUrl: String = "",
+    val primaryLanguage: String = "Unknown",
+    val frontendFramework: String = "Unknown",
+    val backendFramework: String = "Not Detected",
+    val databaseTechnology: String = "None Detected",
+    val authProvider: String = "Not Detected",
+    val deploymentProvider: String = "Unconfigured",
+    val applicationUrl: String = "",
+    val lastSyncedCommit: String = "unknown",
+    val lastInspectionDateMs: Long = 0L,
+    val buildStatus: String = "UNKNOWN",
+    val testStatus: String = "UNKNOWN",
+    val securityStatus: String = "UNSCANNED",
+    val ownershipPermissions: String = "read",
+    val defaultBranch: String = "main",
+    val healthScore: Int = 0,
+    val backendCompletenessScore: Int = 0,
+    val detectionSignals: String = "",
+    val sourceOfTruthNote: String = "Original external app preserved as source of truth.",
+    val isOriginalPreserved: Boolean = true,
+    val updatedAtMs: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "external_app_sync_logs")
+data class ExternalAppSyncLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val applicationId: String,
+    val serviceId: String,
+    val platform: String,
+    val action: String,
+    val status: String, // SUCCESS, WARNING, FAILED
+    val commitSha: String = "",
+    val detail: String,
+    val auditDigest: String,
+    val previousDigest: String,
+    val timestampMs: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "external_app_approvals")
+data class ExternalAppApprovalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val applicationId: String,
+    val applicationName: String,
+    val actionType: String, // PRODUCTION_DEPLOY, DESTRUCTIVE_CHANGE, CREDENTIAL_CHANGE, FINANCIAL_OPERATION, BRANCH_MERGE, CROSS_PLATFORM_MIGRATION
+    val sourcePlatform: String,
+    val targetPlatform: String,
+    val branchName: String = "",
+    val summary: String,
+    val riskLevel: String = "HIGH",
+    val decisionStatus: String = "PENDING_HUMAN_REVIEW", // PENDING_HUMAN_REVIEW, APPROVED, REJECTED, EXECUTED
+    val approverName: String? = null,
+    val decisionRationale: String? = null,
+    val auditDigest: String,
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val decidedAtMs: Long? = null
+)
+

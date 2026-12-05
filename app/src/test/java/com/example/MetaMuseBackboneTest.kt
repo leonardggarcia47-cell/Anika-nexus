@@ -109,7 +109,14 @@ class MetaMuseBackboneTest {
     @Test
     fun testCanonicalServiceRegistryIntegrity() {
         val registry = MetaMuseBackbone.canonicalServiceRegistry
-        assertEquals(20, registry.size)
+        assertEquals(25, registry.size)
+
+        val names = registry.map { it.name }.toSet()
+        assertTrue(names.contains("lovable.platform.adapter"))
+        assertTrue(names.contains("replit.platform.adapter"))
+        assertTrue(names.contains("anika.external.app.registry"))
+        assertTrue(names.contains("anika.app.builder.bridge"))
+        assertTrue(names.contains("anika.application.intelligence"))
 
         registry.forEach { entry ->
             assertTrue("ID must start with REG_", entry.id.startsWith("REG_"))
@@ -159,7 +166,7 @@ class MetaMuseBackboneTest {
 
         assertTrue(report.contains("META MUSE v9.0 EXECUTIVE AUDIT REPORT"))
         assertTrue(report.contains("Application ID: com.aistudio.anikanexus.osckyd"))
-        assertTrue(report.contains("Room Migrated 5 -> 6"))
+        assertTrue(report.contains("Room Migrated 5 -> 7"))
         assertTrue(report.contains("Net Realized Operating Income: $70000.00"))
         assertTrue(report.contains("PAUSED (Default)"))
     }

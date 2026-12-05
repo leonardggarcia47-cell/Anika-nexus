@@ -23,9 +23,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FinanceBudgetEntity::class,
         MuseTaskEntity::class,
         MuseMemoryEntity::class,
-        MuseGovernanceGateEntity::class
+        MuseGovernanceGateEntity::class,
+        ExternalAppRegistryEntity::class,
+        ExternalAppSyncLogEntity::class,
+        ExternalAppApprovalEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AnikaDatabase : RoomDatabase() {
@@ -44,6 +47,9 @@ abstract class AnikaDatabase : RoomDatabase() {
     abstract fun museTaskDao(): MuseTaskDao
     abstract fun museMemoryDao(): MuseMemoryDao
     abstract fun museGovernanceGateDao(): MuseGovernanceGateDao
+    abstract fun externalAppRegistryDao(): ExternalAppRegistryDao
+    abstract fun externalAppSyncLogDao(): ExternalAppSyncLogDao
+    abstract fun externalAppApprovalDao(): ExternalAppApprovalDao
 
     companion object {
         @Volatile
@@ -96,6 +102,81 @@ abstract class AnikaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `external_app_registry` (
+                        `applicationId` TEXT NOT NULL PRIMARY KEY,
+                        `applicationName` TEXT NOT NULL,
+                        `platformOrigin` TEXT NOT NULL,
+                        `workspaceId` TEXT NOT NULL,
+                        `projectId` TEXT NOT NULL,
+                        `repositoryUrl` TEXT NOT NULL,
+                        `primaryLanguage` TEXT NOT NULL,
+                        `frontendFramework` TEXT NOT NULL,
+                        `backendFramework` TEXT NOT NULL,
+                        `databaseTechnology` TEXT NOT NULL,
+                        `authProvider` TEXT NOT NULL,
+                        `deploymentProvider` TEXT NOT NULL,
+                        `applicationUrl` TEXT NOT NULL,
+                        `lastSyncedCommit` TEXT NOT NULL,
+                        `lastInspectionDateMs` INTEGER NOT NULL,
+                        `buildStatus` TEXT NOT NULL,
+                        `testStatus` TEXT NOT NULL,
+                        `securityStatus` TEXT NOT NULL,
+                        `ownershipPermissions` TEXT NOT NULL,
+                        `defaultBranch` TEXT NOT NULL,
+                        `healthScore` Int NOT NULL,
+                        `backendCompletenessScore` Int NOT NULL,
+                        `detectionSignals` TEXT NOT NULL,
+                        `sourceOfTruthNote` TEXT NOT NULL,
+                        `isOriginalPreserved` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL
+                    )
+                    """.replace("Int NOT NULL", "INTEGER NOT NULL").trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `external_app_sync_logs` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `applicationId` TEXT NOT NULL,
+                        `serviceId` TEXT NOT NULL,
+                        `platform` TEXT NOT NULL,
+                        `action` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `commitSha` TEXT NOT NULL,
+                        `detail` TEXT NOT NULL,
+                        `auditDigest` TEXT NOT NULL,
+                        `previousDigest` TEXT NOT NULL,
+                        `timestampMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `external_app_approvals` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `applicationId` TEXT NOT NULL,
+                        `applicationName` TEXT NOT NULL,
+                        `actionType` TEXT NOT NULL,
+                        `sourcePlatform` TEXT NOT NULL,
+                        `targetPlatform` TEXT NOT NULL,
+                        `branchName` TEXT NOT NULL,
+                        `summary` TEXT NOT NULL,
+                        `riskLevel` TEXT NOT NULL,
+                        `decisionStatus` TEXT NOT NULL,
+                        `approverName` TEXT,
+                        `decisionRationale` TEXT,
+                        `auditDigest` TEXT NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `decidedAtMs` INTEGER
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AnikaDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -103,8 +184,8 @@ abstract class AnikaDatabase : RoomDatabase() {
                     AnikaDatabase::class.java,
                     "anika_nexus.db"
                 )
-                    .addMigrations(MIGRATION_5_6)
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7)
+                    .fallbackToDestructiveMigration(dropAllTables = false)
                     .build()
                     .also { INSTANCE = it }
             }
