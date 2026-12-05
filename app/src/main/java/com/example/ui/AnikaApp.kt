@@ -717,14 +717,17 @@ fun AnikaApp(
                                 onLoadPresets = viewModel::loadFounderPresets,
                                 onDeleteAsset = viewModel::deleteAsset,
                                 onAnchorAssetViaHash = { asset, txHash ->
+                                    val label = asset.tokenSymbol.ifBlank { asset.title }
                                     viewModel.captureSendTimeTransaction(
                                         sendTimeTxHash = txHash,
                                         coinbaseTxId = null,
                                         assetId = asset.id,
-                                        note = "Anchor verification for ${asset.tokenSymbol}"
+                                        note = "Anchor verification for $label"
                                     )
                                 },
-                                onPublishAssetToContract = viewModel::publishAssetToSmartContract,
+                                onPublishAssetToContract = { asset ->
+                                    viewModel.publishAssetToSmartContract(asset, userApproved = true)
+                                },
                                 onUpdateAssetValuation = viewModel::updateAssetTokenValuation,
                                 onDismissPreflightMessages = viewModel::dismissAssetPreflightMessages,
                                 onCapitalizeAppraisedAsset = viewModel::capitalizeAppraisedAsset,

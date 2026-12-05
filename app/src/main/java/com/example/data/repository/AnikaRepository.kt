@@ -16,6 +16,8 @@ import com.example.data.local.WorkspaceProjectEntity
 import com.example.domain.AnikaConstants
 import com.example.domain.AssetDigestUtils
 import com.example.domain.AssetPreFlightValidator
+import com.example.domain.AssetValidationItem
+import com.example.domain.AssetValidationScanner
 import com.example.domain.FinanceDepartmentEngine
 import com.example.domain.FinanceEntryStatus
 import com.example.domain.FinanceEntryType
@@ -79,21 +81,19 @@ class AnikaRepository(
         tokenSupply: Double,
         tokenUnitPriceUsd: Double
     ): Result<Long> {
-        val preflight = AssetPreFlightValidator.validateParameters(
-            tokenSymbol = tokenSymbol,
-            tokenSupply = tokenSupply,
-            tokenUnitPriceUsd = tokenUnitPriceUsd,
-            title = title,
-            requireTitle = true
-        )
-        if (!preflight.isValid) {
-            return Result.failure(
-                IllegalArgumentException(
-                    preflight.summaryMessage ?: "Asset registration pre-flight validation failed."
-                )
-            )
-        }
         val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Asset title cannot be blank."))
+        }
+        if (!valuationUsd.isFinite() || valuationUsd < 0.0) {
+            return Result.failure(IllegalArgumentException("Valuation USD must be a finite number >= 0."))
+        }
+        if (!tokenSupply.isFinite() || tokenSupply < 0.0) {
+            return Result.failure(IllegalArgumentException("tokenSupply must be a finite number >= 0."))
+        }
+        if (!tokenUnitPriceUsd.isFinite() || tokenUnitPriceUsd < 0.0) {
+            return Result.failure(IllegalArgumentException("tokenUnitPriceUSD must be a finite number >= 0."))
+        }
         val cleanSymbol = tokenSymbol.trim().uppercase()
         val tokenValueUsd = tokenSupply * tokenUnitPriceUsd
         val digest = AssetDigestUtils.computeAssetDigest(
@@ -129,10 +129,26 @@ class AnikaRepository(
         assetDao.deleteById(id)
     }
 
-    suspend fun validateAssetForBaseAnchoring(assetId: Long): Result<AssetEntity> {
+    /**
+     * Read-only advisory metadata inspection for a registered asset.
+     * Never blocks Base Mainnet transaction submission, receipt capture, or confirmation.
+     */
+    suspend fun inspectAssetMetadataAdvisory(assetId: Long): Result<AssetValidationItem> {
         val asset = assetDao.getById(assetId)
             ?: return Result.failure(IllegalArgumentException("Asset #$assetId not found in registry."))
-        return com.example.domain.AssetValidationScanner.checkAnchorEligibility(asset)
+        return Result.success(AssetValidationScanner.assessAdvisory(asset))
+    }
+
+    suspend fun estimateRegisterAssetGas(
+        calldata: String,
+        targetContractAddress: String = AnikaConstants.GARCIA_CONTRACT_ADDRESS,
+        fromAddress: String? = null
+    ): Result<Long> {
+        return rpcClient.estimateCallGas(
+            toAddress = targetContractAddress,
+            dataHex = calldata,
+            fromAddress = fromAddress
+        )
     }
 
     suspend fun updateAssetTokenValuation(
@@ -143,17 +159,11 @@ class AnikaRepository(
     ): Result<AssetEntity> {
         val existing = assetDao.getById(assetId)
             ?: return Result.failure(IllegalArgumentException("Asset #$assetId not found."))
-        val validation = AssetPreFlightValidator.validateParameters(
-            tokenSymbol = tokenSymbol,
-            tokenSupply = tokenSupply,
-            tokenUnitPriceUsd = tokenUnitPriceUsd,
-            title = existing.title,
-            requireTitle = false
-        )
-        if (!validation.isValid) {
-            return Result.failure(
-                IllegalArgumentException(validation.summaryMessage ?: "Invalid token valuation fields.")
-            )
+        if (!tokenSupply.isFinite() || tokenSupply < 0.0) {
+            return Result.failure(IllegalArgumentException("tokenSupply must be a finite number >= 0."))
+        }
+        if (!tokenUnitPriceUsd.isFinite() || tokenUnitPriceUsd < 0.0) {
+            return Result.failure(IllegalArgumentException("tokenUnitPriceUSD must be a finite number >= 0."))
         }
         val cleanSymbol = tokenSymbol.trim().uppercase()
         val tokenValueUsd = tokenSupply * tokenUnitPriceUsd
@@ -199,6 +209,28 @@ class AnikaRepository(
         val cleanHash = sendTimeTxHash?.trim().orEmpty()
         val cleanCoinbaseId = coinbaseTxId?.trim()?.takeIf { it.isNotEmpty() }
         val hasValidHash = TxHashValidator.isValidBaseTxHash(cleanHash)
+
+        // Duplicate transaction protection: reuse existing row for the same Base 0x hash + assetId.
+        if (hasValidHash) {
+            val existing = txDao.findByHashAndAsset(cleanHash, assetId)
+            if (existing != null) {
+                logDao.insert(
+                    VerificationLogEntity(
+                        inputHash = cleanHash,
+                        rpcEndpoint = "local://duplicate-tx-guard",
+                        rawResponse = "{\"duplicate\":true,\"existingTxId\":${existing.id},\"status\":\"${existing.status}\"}",
+                        missReason = "Duplicate transaction hash already recorded (status=${existing.status}); returning existing entry.",
+                        isSuccess = true
+                    )
+                )
+                if (existing.status == "PENDING") {
+                    pollingScope.launch {
+                        pollReceiptWithBackoff(existing)
+                    }
+                }
+                return existing
+            }
+        }
 
         val storedHash = if (hasValidHash) cleanHash else AnikaConstants.HASH_MISSING_SENTINEL
         val initialStatus = if (hasValidHash) "PENDING" else "HASH_MISSING"
@@ -262,41 +294,37 @@ class AnikaRepository(
                 txDao.updateReceiptStatus(tx.id, finalStatus, parsed.blockNumber)
                 if (finalStatus == "CONFIRMED") {
                     if (tx.assetId != null) {
-                        val eligibility = validateAssetForBaseAnchoring(tx.assetId)
-                        if (eligibility.isSuccess) {
-                            assetDao.markAnchored(tx.assetId, tx.txHash, parsed.blockNumber)
-                        } else {
-                            val reason = eligibility.exceptionOrNull()?.message
-                                ?: "Base Mainnet anchor blocked: missing token valuation fields."
-                            logDao.insert(
-                                VerificationLogEntity(
-                                    inputHash = tx.txHash,
-                                    rpcEndpoint = "local://schema-anchor-gate",
-                                    rawResponse = "{\"blocked\":true,\"assetId\":${tx.assetId}}",
-                                    missReason = reason,
-                                    isSuccess = false
+                        // On-chain confirmation (0x1) always records the anchor; metadata validation is advisory only.
+                        assetDao.markAnchored(tx.assetId, tx.txHash, parsed.blockNumber)
+                        val anchoredAsset = assetDao.getById(tx.assetId)
+                        if (anchoredAsset != null) {
+                            val advisory = AssetValidationScanner.assessAdvisory(anchoredAsset)
+                            if (!advisory.isMetadataComplete) {
+                                logDao.insert(
+                                    VerificationLogEntity(
+                                        inputHash = tx.txHash,
+                                        rpcEndpoint = "local://advisory-metadata-audit",
+                                        rawResponse = "{\"advisory\":true,\"anchored\":true,\"assetId\":${tx.assetId},\"missingFields\":\"${advisory.missingOrInvalidFields.joinToString(",")}\"}",
+                                        missReason = "Advisory: asset anchored on Base 8453 with incomplete metadata (${advisory.missingOrInvalidFields.joinToString(", ")}).",
+                                        isSuccess = true
+                                    )
                                 )
-                            )
+                            }
                         }
                     } else if (tx.note.contains("batch", ignoreCase = true)) {
                         val pending = assetDao.getAllOnce().filter { !it.isAnchored }
-                        val blocked = mutableListOf<String>()
+                        val warnedCount = pending.count { !AssetValidationScanner.assessAdvisory(it).isMetadataComplete }
                         pending.forEach { candidate ->
-                            val check = com.example.domain.AssetValidationScanner.checkAnchorEligibility(candidate)
-                            if (check.isSuccess) {
-                                assetDao.markAnchored(candidate.id, tx.txHash, parsed.blockNumber)
-                            } else {
-                                blocked.add("${candidate.id}:${check.exceptionOrNull()?.message.orEmpty()}")
-                            }
+                            assetDao.markAnchored(candidate.id, tx.txHash, parsed.blockNumber)
                         }
-                        if (blocked.isNotEmpty()) {
+                        if (warnedCount > 0) {
                             logDao.insert(
                                 VerificationLogEntity(
                                     inputHash = tx.txHash,
-                                    rpcEndpoint = "local://schema-anchor-gate",
-                                    rawResponse = "{\"blockedBatchCount\":${blocked.size}}",
-                                    missReason = "Batch anchor skipped ${blocked.size} asset(s) failing token valuation schema requirements.",
-                                    isSuccess = false
+                                    rpcEndpoint = "local://advisory-metadata-audit",
+                                    rawResponse = "{\"advisory\":true,\"anchoredBatchCount\":${pending.size},\"withMetadataWarnings\":$warnedCount}",
+                                    missReason = "Advisory: batch receipt anchored ${pending.size} asset(s); $warnedCount have incomplete token metadata.",
+                                    isSuccess = true
                                 )
                             )
                         }

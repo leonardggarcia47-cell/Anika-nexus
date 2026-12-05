@@ -19,7 +19,7 @@
     <string name="error_invalid_tx_hash">Invalid Base tx hash: must be exactly 66 characters starting with 0x followed by 64 hex digits.</string>
     <string name="status_hash_missing">hash missing at capture</string>
     <string name="diagnostic_panel_title">COINBASE WALLET &amp; EIP-6963 DIAGNOSTIC</string>
-    <string name="preflight_validation_title">ASSET PRE-FLIGHT CONTRACT GATE</string>
+    <string name="preflight_validation_title">ASSET METADATA &amp; TRANSACTION STATUS</string>
     <string name="appraiser_title">INTELLECTUAL PROPERTY APPRAISER</string>
     <string name="split_agreement_title">ROYALTY SPLIT AGREEMENT &amp; WATERFALL</string>
     <string name="google_features_title">GOOGLE PLATFORM &amp; AI STUDIO ECOSYSTEM</string>

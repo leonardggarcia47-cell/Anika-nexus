@@ -83,7 +83,7 @@ data class NetworkStatusSnapshot(
     val latencyMs: Long
 )
 
-class BaseMainnetRpcClient(
+open class BaseMainnetRpcClient(
     private val rpcHealthMetricDao: RpcHealthMetricDao? = null
 ) {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -355,7 +355,7 @@ class BaseMainnetRpcClient(
         )
     }
 
-    suspend fun fetchTransactionReceipt(txHash: String): RpcCallResult {
+    open suspend fun fetchTransactionReceipt(txHash: String): RpcCallResult {
         return callWithFailover("eth_getTransactionReceipt", JSONArray().put(txHash))
     }
 

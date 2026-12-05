@@ -77,6 +77,38 @@ class WalletManager(
         return Eip191SignatureTool.signMessage(message, creds)
     }
 
+    /**
+     * Verifies an EIP-191 wallet signature against the expected authorizing wallet address.
+     * Rejects malformed signatures, empty messages, or recovered addresses that do not match.
+     */
+    fun verifyWalletAuthorizationSignature(
+        message: String,
+        signatureHex: String,
+        expectedSignerAddress: String
+    ): Result<Eip191RecoveryResult> {
+        if (message.isBlank()) {
+            return Result.failure(IllegalArgumentException("Authorization message cannot be blank."))
+        }
+        if (!AssetPreFlightValidator.isValidEvmAddress(expectedSignerAddress)) {
+            return Result.failure(IllegalArgumentException("Expected signer address '$expectedSignerAddress' is not a valid EVM address."))
+        }
+        val recovered = Eip191SignatureTool.recoverSignerAddress(message, signatureHex, expectedSignerAddress)
+        return recovered.fold(
+            onSuccess = { res ->
+                if (res.matchesExpected == true) {
+                    Result.success(res)
+                } else {
+                    Result.failure(
+                        SecurityException(
+                            "Unauthorized signature: recovered ${res.signerAddress}, expected $expectedSignerAddress."
+                        )
+                    )
+                }
+            },
+            onFailure = { err -> Result.failure(SecurityException("Invalid wallet signature: ${err.message}", err)) }
+        )
+    }
+
     suspend fun refreshBalanceAndNonce(): Result<WalletSessionState> = withContext(Dispatchers.IO) {
         val creds = currentCredentials
         if (creds == null) {
@@ -104,7 +136,26 @@ class WalletManager(
         }
     }
 
-    suspend fun sendEthTransfer(toAddress: String, amountEth: BigDecimal): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun sendEthTransfer(
+        toAddress: String,
+        amountEth: BigDecimal,
+        userAuthorized: Boolean = true
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (!userAuthorized) {
+            return@withContext Result.failure(
+                SecurityException("Transaction rejected: explicit user authorization is required.")
+            )
+        }
+        if (!AssetPreFlightValidator.isValidEvmAddress(toAddress)) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Invalid recipient EVM address '$toAddress'.")
+            )
+        }
+        if (amountEth < BigDecimal.ZERO) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Transfer amount cannot be negative.")
+            )
+        }
         val creds = currentCredentials
             ?: return@withContext Result.failure(IllegalStateException("No private key loaded for signing."))
         try {
@@ -177,20 +228,28 @@ class WalletManager(
 
     suspend fun publishAssetToContract(
         asset: AssetEntity,
-        targetContractAddress: String = AnikaConstants.GARCIA_CONTRACT_ADDRESS
+        targetContractAddress: String = AnikaConstants.GARCIA_CONTRACT_ADDRESS,
+        userAuthorized: Boolean = true
     ): Result<String> = withContext(Dispatchers.IO) {
-        val calldataResult = AssetPreFlightValidator.buildRegisterAssetCalldata(asset)
+        if (!userAuthorized) {
+            return@withContext Result.failure(
+                SecurityException("Transaction rejected: explicit user wallet authorization is required.")
+            )
+        }
+        val creds = currentCredentials
+            ?: return@withContext Result.failure(
+                SecurityException("Wallet authorization required: no local signer key loaded. Sign via Coinbase Wallet or load a signer key.")
+            )
+        // Enforces actual EVM ABI and contract address invariants only.
+        // Incomplete token valuation metadata generates advisory warnings in the UI, not a transaction block.
+        val calldataResult = AssetPreFlightValidator.buildRegisterAssetCalldata(asset, targetContractAddress)
         if (calldataResult.isFailure) {
             return@withContext Result.failure(
                 calldataResult.exceptionOrNull()
-                    ?: IllegalArgumentException("Pre-flight validation failed before contract call.")
+                    ?: IllegalArgumentException("Smart-contract ABI invariant check failed.")
             )
         }
         val calldata = calldataResult.getOrThrow()
-        val creds = currentCredentials
-            ?: return@withContext Result.failure(
-                IllegalStateException("No local private key signer loaded in WalletManager. Load a signer key or sign via Coinbase Wallet.")
-            )
         try {
             val txManager = RawTransactionManager(web3j, creds, AnikaConstants.BASE_CHAIN_ID)
             val gasPrice = web3j.ethGasPrice().send()?.gasPrice ?: BigInteger.valueOf(100_000_000L)

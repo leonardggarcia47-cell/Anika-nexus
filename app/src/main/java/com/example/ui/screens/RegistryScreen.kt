@@ -26,11 +26,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -68,6 +70,7 @@ import com.example.domain.IpAppraisalReport
 import com.example.ui.AnikaUiState
 import com.example.ui.components.AssetValidationDashboard
 import com.example.ui.components.AssetValuationTrendChart
+import com.example.ui.components.BaseTransactionAuthorizationDialog
 import com.example.ui.components.FixAssetValuationDialog
 import com.example.ui.components.IpAppraiserCard
 import com.example.ui.components.MetricTile
@@ -76,6 +79,7 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.StatusTone
 import com.example.ui.components.TerminalCard
 import com.example.ui.components.formatUsd
+import com.example.ui.theme.PendingAmber
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,6 +108,7 @@ fun RegistryScreen(
     var showRegisterSheet by remember { mutableStateOf(false) }
     var anchorTargetAsset by remember { mutableStateOf<AssetEntity?>(null) }
     var fixTargetAsset by remember { mutableStateOf<AssetEntity?>(null) }
+    var authorizePublishAsset by remember { mutableStateOf<AssetEntity?>(null) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -224,10 +229,8 @@ fun RegistryScreen(
                 AssetValidationDashboard(
                     assets = uiState.assets,
                     onFixAssetValuation = onUpdateAssetValuation,
-                    onAnchorValidAsset = { validAsset ->
-                        if (AssetValidationScanner.checkAnchorEligibility(validAsset).isSuccess) {
-                            onPublishAssetToContract(validAsset)
-                        }
+                    onAnchorAsset = { asset ->
+                        authorizePublishAsset = asset
                     }
                 )
             }
@@ -236,11 +239,16 @@ fun RegistryScreen(
                 AssetValuationTrendChart(assets = uiState.assets)
             }
 
-            if (uiState.chain.assetPreflightError != null || uiState.chain.assetContractStatus != null) {
+            if (uiState.chain.assetPreflightError != null ||
+                uiState.chain.assetAdvisoryWarning != null ||
+                uiState.chain.assetContractStatus != null
+            ) {
                 item {
+                    val hasHardError = uiState.chain.assetPreflightError != null
+                    val hasWarning = uiState.chain.assetAdvisoryWarning != null
                     TerminalCard(
                         modifier = Modifier.testTag("contract_publish_status_card"),
-                        highlightBorder = uiState.chain.assetPreflightError != null
+                        highlightBorder = hasHardError || hasWarning
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -252,39 +260,49 @@ fun RegistryScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
-                                    imageVector = if (uiState.chain.assetPreflightError != null) {
-                                        Icons.Filled.ErrorOutline
-                                    } else {
-                                        Icons.Filled.RocketLaunch
+                                    imageVector = when {
+                                        hasHardError -> Icons.Filled.ErrorOutline
+                                        hasWarning -> Icons.Filled.WarningAmber
+                                        else -> Icons.Filled.RocketLaunch
                                     },
                                     contentDescription = stringResource(R.string.preflight_validation_title),
-                                    tint = if (uiState.chain.assetPreflightError != null) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
+                                    tint = when {
+                                        hasHardError -> MaterialTheme.colorScheme.error
+                                        hasWarning -> PendingAmber
+                                        else -> MaterialTheme.colorScheme.primary
                                     }
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = stringResource(R.string.preflight_validation_title),
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = if (uiState.chain.assetPreflightError != null) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
+                                    color = when {
+                                        hasHardError -> MaterialTheme.colorScheme.error
+                                        hasWarning -> PendingAmber
+                                        else -> MaterialTheme.colorScheme.primary
                                     }
                                 )
                             }
                             IconButton(onClick = onDismissPreflightMessages) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
-                                    contentDescription = "Dismiss pre-flight banner"
+                                    contentDescription = "Dismiss status banner"
                                 )
                             }
                         }
+                        if (uiState.chain.assetAdvisoryWarning != null) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            StatusPill(label = "ADVISORY WARNING", tone = StatusTone.WARNING)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = uiState.chain.assetAdvisoryWarning,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = PendingAmber
+                            )
+                        }
                         if (uiState.chain.assetPreflightError != null) {
                             Spacer(modifier = Modifier.height(6.dp))
-                            StatusPill(label = "PRE-FLIGHT BLOCKED", tone = StatusTone.ERROR)
+                            StatusPill(label = "TRANSACTION ERROR", tone = StatusTone.ERROR)
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = uiState.chain.assetPreflightError,
@@ -294,12 +312,27 @@ fun RegistryScreen(
                         }
                         if (uiState.chain.assetContractStatus != null) {
                             Spacer(modifier = Modifier.height(6.dp))
-                            StatusPill(label = "PRE-FLIGHT PASSED", tone = StatusTone.SUCCESS)
+                            StatusPill(
+                                label = if (uiState.chain.assetContractStatus.startsWith("Broadcasted")) {
+                                    "TX RECORDED"
+                                } else {
+                                    "READY FOR WALLET"
+                                },
+                                tone = StatusTone.SUCCESS
+                            )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = uiState.chain.assetContractStatus,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                        uiState.chain.pendingContractGasSummary?.let { gasInfo ->
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = gasInfo,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         uiState.chain.pendingEip681ContractUri?.let { uri ->
@@ -347,7 +380,7 @@ fun RegistryScreen(
             item {
                 SectionHeader(
                     title = "Capitalized Asset Ledger",
-                    subtitle = "Mandatory token valuation + SHA-256 manifest digest",
+                    subtitle = "Advisory token metadata + SHA-256 manifest digest",
                     trailing = {
                         OutlinedButton(
                             onClick = onLoadPresets,
@@ -396,8 +429,8 @@ fun RegistryScreen(
                         asset = asset,
                         isPublishingContract = uiState.chain.isPublishingAssetContract,
                         onAttachReceipt = { anchorTargetAsset = asset },
-                        onPublishContract = { onPublishAssetToContract(asset) },
-                        onFixSchema = { fixTargetAsset = asset },
+                        onPublishContract = { authorizePublishAsset = asset },
+                        onEditMetadata = { fixTargetAsset = asset },
                         onDelete = { onDeleteAsset(asset.id) }
                     )
                 }
@@ -438,13 +471,28 @@ fun RegistryScreen(
         }
     }
 
-    fixTargetAsset?.let { broken ->
+    fixTargetAsset?.let { target ->
         FixAssetValuationDialog(
-            asset = broken,
+            asset = target,
             onDismiss = { fixTargetAsset = null },
             onSave = { sym, sup, price ->
-                onUpdateAssetValuation(broken.id, sym, sup, price)
+                onUpdateAssetValuation(target.id, sym, sup, price)
                 fixTargetAsset = null
+            }
+        )
+    }
+
+    authorizePublishAsset?.let { target ->
+        BaseTransactionAuthorizationDialog(
+            asset = target,
+            onDismiss = { authorizePublishAsset = null },
+            onEditMetadata = {
+                authorizePublishAsset = null
+                fixTargetAsset = target
+            },
+            onAuthorizeProceed = {
+                authorizePublishAsset = null
+                onPublishAssetToContract(target)
             }
         )
     }
@@ -456,15 +504,15 @@ private fun AssetItemCard(
     isPublishingContract: Boolean,
     onAttachReceipt: () -> Unit,
     onPublishContract: () -> Unit,
-    onFixSchema: () -> Unit,
+    onEditMetadata: () -> Unit,
     onDelete: () -> Unit
 ) {
     val validation = remember(asset) { AssetValidationScanner.scanAsset(asset) }
-    val schemaValid = validation.canAnchorToBaseMainnet
+    val metadataComplete = validation.isMetadataComplete
 
     TerminalCard(
         modifier = Modifier.testTag("asset_item_card_${asset.id}"),
-        highlightBorder = asset.isAnchored || !schemaValid
+        highlightBorder = asset.isAnchored
     ) {
         Text(
             text = asset.title,
@@ -478,27 +526,24 @@ private fun AssetItemCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "${asset.category} · ${asset.tokenSymbol.ifBlank { "MISSING SYMBOL" }}",
+                text = "${asset.category} · ${asset.tokenSymbol.ifBlank { "UNSET SYMBOL" }}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (validation.tokenSymbolValid) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
-                    MaterialTheme.colorScheme.error
+                    PendingAmber
                 },
                 modifier = Modifier.weight(1f)
             )
-            StatusPill(
-                label = when {
-                    !schemaValid -> "SCHEMA BLOCKED"
-                    asset.isAnchored -> "ANCHORED 8453"
-                    else -> "PENDING ANCHOR"
-                },
-                tone = when {
-                    !schemaValid -> StatusTone.ERROR
-                    asset.isAnchored -> StatusTone.SUCCESS
-                    else -> StatusTone.WARNING
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!metadataComplete) {
+                    StatusPill(label = "WARN ${validation.dataQualityScorePercent}%", tone = StatusTone.WARNING)
                 }
-            )
+                StatusPill(
+                    label = if (asset.isAnchored) "ANCHORED 8453" else "PENDING ANCHOR",
+                    tone = if (asset.isAnchored) StatusTone.SUCCESS else StatusTone.NEUTRAL
+                )
+            }
         }
         Spacer(modifier = Modifier.height(12.dp))
         Row(
@@ -510,14 +555,16 @@ private fun AssetItemCard(
                 "TOKEN SUPPLY",
                 if (validation.tokenSupplyValid) {
                     "${String.format(java.util.Locale.US, "%,.0f", asset.tokenSupply)} ${asset.tokenSymbol}"
+                } else if (asset.tokenSupply == 0.0) {
+                    "0 (UNSET)"
                 } else {
-                    "MISSING / INVALID"
+                    "NEEDS REVIEW"
                 },
                 Modifier.weight(1f),
                 valueColor = if (validation.tokenSupplyValid) {
                     MaterialTheme.colorScheme.secondary
                 } else {
-                    MaterialTheme.colorScheme.error
+                    PendingAmber
                 }
             )
         }
@@ -528,22 +575,28 @@ private fun AssetItemCard(
         ) {
             MetricTile(
                 "UNIT PRICE",
-                if (validation.tokenUnitPriceUsdValid) formatUsd(asset.tokenUnitPriceUsd) else "MISSING / INVALID",
+                if (validation.tokenUnitPriceUsdValid) {
+                    formatUsd(asset.tokenUnitPriceUsd)
+                } else if (asset.tokenUnitPriceUsd == 0.0) {
+                    "$0.00 (UNSET)"
+                } else {
+                    "NEEDS REVIEW"
+                },
                 Modifier.weight(1f),
                 valueColor = if (validation.tokenUnitPriceUsdValid) {
                     MaterialTheme.colorScheme.secondary
                 } else {
-                    MaterialTheme.colorScheme.error
+                    PendingAmber
                 }
             )
             MetricTile("TOKEN VALUE", formatUsd(asset.tokenValueUsd), Modifier.weight(1f))
         }
-        if (!schemaValid) {
+        if (!metadataComplete) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Base Mainnet anchoring blocked — fix: ${validation.missingOrInvalidFields.joinToString(", ")}.",
+                text = "Advisory: incomplete metadata (${validation.missingOrInvalidFields.joinToString(", ")}). Base Mainnet actions remain available.",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error
+                color = PendingAmber
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
@@ -562,11 +615,11 @@ private fun AssetItemCard(
         }
         Spacer(modifier = Modifier.height(12.dp))
         Button(
-            onClick = if (schemaValid) onPublishContract else onFixSchema,
-            enabled = if (schemaValid) !isPublishingContract else true,
+            onClick = onPublishContract,
+            enabled = !isPublishingContract,
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (schemaValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                contentColor = if (schemaValid) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -574,15 +627,15 @@ private fun AssetItemCard(
                 .testTag("publish_asset_contract_button_${asset.id}")
         ) {
             Icon(
-                imageVector = if (schemaValid) Icons.Filled.RocketLaunch else Icons.Filled.ErrorOutline,
-                contentDescription = if (schemaValid) "Publish ${asset.title} to smart contract" else "Fix missing schema fields for ${asset.title}",
+                imageVector = Icons.Filled.RocketLaunch,
+                contentDescription = "Publish ${asset.title} to Base smart contract",
                 modifier = Modifier.padding(end = 6.dp)
             )
             Text(
                 when {
-                    !schemaValid -> "Anchor Blocked · Fix Required Fields"
-                    isPublishingContract -> "VALIDATING & PUBLISHING..."
-                    else -> "Pre-Flight & Publish to Contract"
+                    isPublishingContract -> "PREPARING TRANSACTION..."
+                    !metadataComplete -> "Review & Publish (Metadata Warning)"
+                    else -> "Review & Publish to Contract"
                 }
             )
         }
@@ -594,7 +647,6 @@ private fun AssetItemCard(
         ) {
             OutlinedButton(
                 onClick = onAttachReceipt,
-                enabled = schemaValid,
                 modifier = Modifier
                     .heightIn(min = 50.dp)
                     .testTag("verify_anchor_button_${asset.id}")
@@ -604,23 +656,29 @@ private fun AssetItemCard(
                     contentDescription = "Verify Base receipt for ${asset.title}",
                     modifier = Modifier.padding(end = 6.dp)
                 )
-                Text(
-                    when {
-                        !schemaValid -> "Anchor Blocked"
-                        asset.isAnchored -> "Re-Verify Tx"
-                        else -> "Verify Base Receipt"
-                    }
-                )
+                Text(if (asset.isAnchored) "Re-Verify Tx" else "Verify Base Receipt")
             }
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.testTag("delete_asset_button_${asset.id}")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.DeleteOutline,
-                    contentDescription = "Delete ${asset.title}",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onEditMetadata,
+                    modifier = Modifier.testTag("edit_asset_metadata_button_${asset.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = "Update token metadata for ${asset.title}",
+                        tint = if (metadataComplete) MaterialTheme.colorScheme.onSurfaceVariant else PendingAmber
+                    )
+                }
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("delete_asset_button_${asset.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteOutline,
+                        contentDescription = "Delete ${asset.title}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -669,14 +727,14 @@ private fun AssetRegistrationSheetContent(
                 modifier = Modifier.weight(1f)
             )
             StatusPill(
-                label = if (livePreflight.isValid) "PRE-FLIGHT OK" else "FIELDS REQUIRED",
+                label = if (livePreflight.isValid) "METADATA 100%" else "ADVISORY ${livePreflight.dataQualityScorePercent}%",
                 tone = if (livePreflight.isValid) StatusTone.SUCCESS else StatusTone.WARNING
             )
         }
         OutlinedTextField(
             value = title,
             onValueChange = { title = it; preflightErrorMsg = null },
-            label = { Text("Asset Title") },
+            label = { Text("Asset Title *") },
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
@@ -695,9 +753,8 @@ private fun AssetRegistrationSheetContent(
             OutlinedTextField(
                 value = tokenSymbol,
                 onValueChange = { tokenSymbol = it.uppercase(); preflightErrorMsg = null },
-                label = { Text("tokenSymbol *") },
+                label = { Text("tokenSymbol") },
                 singleLine = true,
-                isError = preflightErrorMsg != null && "tokenSymbol" in livePreflight.missingOrInvalidFields,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("token_symbol_input")
@@ -705,10 +762,9 @@ private fun AssetRegistrationSheetContent(
             OutlinedTextField(
                 value = tokenSupplyText,
                 onValueChange = { tokenSupplyText = it; preflightErrorMsg = null },
-                label = { Text("tokenSupply *") },
+                label = { Text("tokenSupply") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
-                isError = preflightErrorMsg != null && "tokenSupply" in livePreflight.missingOrInvalidFields,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("token_supply_input")
@@ -718,10 +774,9 @@ private fun AssetRegistrationSheetContent(
             OutlinedTextField(
                 value = tokenUnitPriceText,
                 onValueChange = { tokenUnitPriceText = it; preflightErrorMsg = null },
-                label = { Text("tokenUnitPriceUSD *") },
+                label = { Text("tokenUnitPriceUSD") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
-                isError = preflightErrorMsg != null && "tokenUnitPriceUSD" in livePreflight.missingOrInvalidFields,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("token_unit_price_input")
@@ -750,6 +805,23 @@ private fun AssetRegistrationSheetContent(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary
         )
+        if (!livePreflight.isValid && title.isNotBlank()) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("preflight_advisory_warning"),
+                shape = MaterialTheme.shapes.small,
+                color = PendingAmber.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, PendingAmber.copy(alpha = 0.55f))
+            ) {
+                Text(
+                    text = "Advisory: incomplete metadata (${livePreflight.missingOrInvalidFields.joinToString(", ")}). You can still save or prepare a Base transaction.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PendingAmber,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
         if (preflightErrorMsg != null) {
             Surface(
                 modifier = Modifier
@@ -767,6 +839,25 @@ private fun AssetRegistrationSheetContent(
                 )
             }
         }
+        fun validateBasicNumbers(): String? {
+            if (title.trim().isEmpty()) return "Asset title is required."
+            val rawSupply = tokenSupplyText.trim()
+            if (rawSupply.isNotEmpty()) {
+                val p = rawSupply.toDoubleOrNull()
+                if (p == null || !p.isFinite() || p < 0.0) return "tokenSupply must be a finite number >= 0."
+            }
+            val rawPrice = tokenUnitPriceText.trim()
+            if (rawPrice.isNotEmpty()) {
+                val p = rawPrice.toDoubleOrNull()
+                if (p == null || !p.isFinite() || p < 0.0) return "tokenUnitPriceUSD must be a finite number >= 0."
+            }
+            val rawVal = valuationText.trim()
+            if (rawVal.isNotEmpty()) {
+                val p = rawVal.toDoubleOrNull()
+                if (p == null || !p.isFinite() || p < 0.0) return "Valuation USD must be a finite number >= 0."
+            }
+            return null
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -781,19 +872,11 @@ private fun AssetRegistrationSheetContent(
             }
             OutlinedButton(
                 onClick = {
-                    val check = AssetPreFlightValidator.validateRaw(
-                        title = title,
-                        tokenSymbol = tokenSymbol,
-                        tokenSupplyRaw = tokenSupplyText,
-                        tokenUnitPriceUsdRaw = tokenUnitPriceText,
-                        requireTitle = true
-                    )
-                    if (!check.isValid) {
-                        preflightErrorMsg = check.summaryMessage
-                    } else if (valUsd <= 0.0) {
-                        preflightErrorMsg = "Pre-flight blocked: Valuation USD must be > 0."
+                    val err = validateBasicNumbers()
+                    if (err != null) {
+                        preflightErrorMsg = err
                     } else {
-                        onSubmit(title, category, valUsd, tokenSymbol, supply, unitPrice, false)
+                        onSubmit(title.trim(), category, valUsd, tokenSymbol.trim(), supply, unitPrice, false)
                     }
                 },
                 modifier = Modifier
@@ -805,19 +888,11 @@ private fun AssetRegistrationSheetContent(
             }
             Button(
                 onClick = {
-                    val check = AssetPreFlightValidator.validateRaw(
-                        title = title,
-                        tokenSymbol = tokenSymbol,
-                        tokenSupplyRaw = tokenSupplyText,
-                        tokenUnitPriceUsdRaw = tokenUnitPriceText,
-                        requireTitle = true
-                    )
-                    if (!check.isValid) {
-                        preflightErrorMsg = check.summaryMessage
-                    } else if (valUsd <= 0.0) {
-                        preflightErrorMsg = "Pre-flight blocked: Valuation USD must be > 0."
+                    val err = validateBasicNumbers()
+                    if (err != null) {
+                        preflightErrorMsg = err
                     } else {
-                        onSubmit(title, category, valUsd, tokenSymbol, supply, unitPrice, true)
+                        onSubmit(title.trim(), category, valUsd, tokenSymbol.trim(), supply, unitPrice, true)
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
@@ -843,7 +918,7 @@ private fun AttachAnchorReceiptSheet(
     onConfirmHash: (String) -> Unit
 ) {
     var txHashInput by remember { mutableStateOf("") }
-    val eligibility = remember(asset) { AssetValidationScanner.scanAsset(asset) }
+    val advisory = remember(asset) { AssetValidationScanner.scanAsset(asset) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -855,26 +930,31 @@ private fun AttachAnchorReceiptSheet(
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground
         )
-        if (!eligibility.canAnchorToBaseMainnet) {
-            Text(
-                text = eligibility.summaryMessage
-                    ?: "Base Mainnet anchoring is blocked until tokenSymbol, tokenSupply, and tokenUnitPriceUSD are valid.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error
-            )
-        } else {
-            Text(
-                text = "Paste a Base Mainnet transaction hash (0x + 64 hex) to capture it in Room and poll eth_getTransactionReceipt. Assets mark Anchored after a confirmed 0x1 receipt.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Text(
+            text = "Paste a Base Mainnet (8453) transaction hash (0x + 64 hex) to capture it in Room and poll eth_getTransactionReceipt. Confirmed 0x1 receipts anchor the asset regardless of optional metadata completeness.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (!advisory.isMetadataComplete) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = PendingAmber.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, PendingAmber.copy(alpha = 0.55f)),
+                modifier = Modifier.fillMaxWidth().testTag("attach_receipt_advisory_banner")
+            ) {
+                Text(
+                    text = "Advisory: incomplete metadata (${advisory.missingOrInvalidFields.joinToString(", ")}). Receipt capture and confirmation are NOT blocked.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PendingAmber,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
         }
         OutlinedTextField(
             value = txHashInput,
             onValueChange = { txHashInput = it },
             label = { Text("Base Tx Hash (0x...)") },
             singleLine = true,
-            enabled = eligibility.canAnchorToBaseMainnet,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("anchor_tx_hash_input")
@@ -890,13 +970,12 @@ private fun AttachAnchorReceiptSheet(
             }
             Button(
                 onClick = { onConfirmHash(txHashInput) },
-                enabled = eligibility.canAnchorToBaseMainnet,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 52.dp)
                     .testTag("confirm_anchor_hash_button")
             ) {
-                Text(if (eligibility.canAnchorToBaseMainnet) "Capture & Poll" else "Blocked")
+                Text("Capture & Poll")
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
@@ -1034,7 +1113,10 @@ fun BaseMainnetRpcAssetListCard(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    StatusPill(label = asset.tokenSymbol, tone = StatusTone.SUCCESS)
+                                    StatusPill(
+                                        label = asset.tokenSymbol.ifBlank { "UNSET" },
+                                        tone = if (asset.tokenSymbol.isNotBlank()) StatusTone.SUCCESS else StatusTone.WARNING
+                                    )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = asset.title,

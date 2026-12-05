@@ -125,7 +125,7 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `asset preflight validator blocks missing or invalid token fields before contract call`() {
+    fun `asset preflight validator reports advisory warnings while enforcing ABI invariants and authorization`() {
         val missingAll = AssetPreFlightValidator.validateRaw(
             title = "Anika Asset",
             tokenSymbol = "",
@@ -133,6 +133,7 @@ class ExampleUnitTest {
             tokenUnitPriceUsdRaw = "-5"
         )
         assertFalse(missingAll.isValid)
+        assertTrue(missingAll.isAdvisoryOnly)
         assertTrue(missingAll.missingOrInvalidFields.contains("tokenSymbol"))
         assertTrue(missingAll.missingOrInvalidFields.contains("tokenSupply"))
         assertTrue(missingAll.missingOrInvalidFields.contains("tokenUnitPriceUSD"))
@@ -140,8 +141,10 @@ class ExampleUnitTest {
         assertTrue(missingAll.summaryMessage!!.contains("tokenSymbol"))
         assertTrue(missingAll.summaryMessage!!.contains("tokenSupply"))
         assertTrue(missingAll.summaryMessage!!.contains("tokenUnitPriceUSD"))
+        assertTrue(missingAll.summaryMessage!!.contains("does not block Base Mainnet"))
 
-        val invalidEntity = AssetEntity(
+        // Missing/zero token metadata is advisory only and must still encode valid ABI calldata
+        val incompleteEntity = AssetEntity(
             id = 1L,
             title = "Incomplete Asset",
             category = "Music IP",
@@ -152,14 +155,23 @@ class ExampleUnitTest {
             tokenValueUsd = 0.0,
             sha256Digest = "0x" + "a".repeat(64)
         )
-        val calldataBlocked = AssetPreFlightValidator.buildRegisterAssetCalldata(invalidEntity)
-        assertTrue(calldataBlocked.isFailure)
+        val incompleteCalldata = AssetPreFlightValidator.buildRegisterAssetCalldata(incompleteEntity)
+        assertTrue(incompleteCalldata.isSuccess)
+        assertTrue(incompleteCalldata.getOrThrow().startsWith("0x"))
 
+        // Actual Solidity uint256 invariant: negative values cannot be encoded as unsigned uint256
+        val negativeEntity = incompleteEntity.copy(tokenUnitPriceUsd = -5.0)
+        assertTrue(AssetPreFlightValidator.buildRegisterAssetCalldata(negativeEntity).isFailure)
+
+        // Wallet authorization remains strictly enforced
         val manager = com.example.wallet.WalletManager()
+        val unsignedPublish = runBlocking { manager.publishAssetToContract(incompleteEntity) }
+        assertTrue(unsignedPublish.isFailure)
         manager.generateNewWallet()
-        val publishBlocked = runBlocking { manager.publishAssetToContract(invalidEntity) }
-        assertTrue(publishBlocked.isFailure)
-        assertTrue(publishBlocked.exceptionOrNull()?.message.orEmpty().contains("tokenSymbol"))
+        val unapprovedPublish = runBlocking {
+            manager.publishAssetToContract(incompleteEntity, userAuthorized = false)
+        }
+        assertTrue(unapprovedPublish.isFailure)
         manager.shutdown()
 
         val validAsset = FounderSovereignPresets.buildPresetAssets().first()

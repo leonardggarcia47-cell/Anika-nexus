@@ -284,7 +284,9 @@ data class LiveChainUiState(
     val geminiError: String? = null,
     val phone: PhoneSystemUiState = PhoneSystemUiState(),
     val assetPreflightError: String? = null,
+    val assetAdvisoryWarning: String? = null,
     val assetContractStatus: String? = null,
+    val pendingContractGasSummary: String? = null,
     val pendingEip681ContractUri: String? = null,
     val isPublishingAssetContract: Boolean = false,
     val coinbaseSessionAddress: String? = null,
@@ -632,27 +634,19 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
             liveChainState.update {
                 it.copy(
                     assetPreflightError = null,
+                    assetAdvisoryWarning = null,
                     assetContractStatus = null,
+                    pendingContractGasSummary = null,
                     pendingEip681ContractUri = null
                 )
             }
-            val preflight = AssetPreFlightValidator.validateParameters(
+            val advisory = AssetPreFlightValidator.validateParameters(
                 tokenSymbol = tokenSymbol,
                 tokenSupply = tokenSupply,
                 tokenUnitPriceUsd = tokenUnitPriceUsd,
                 title = title,
                 requireTitle = true
             )
-            if (!preflight.isValid) {
-                val msg = preflight.summaryMessage ?: "Missing required asset token parameters."
-                liveChainState.update {
-                    it.copy(
-                        assetPreflightError = msg,
-                        statusBanner = msg
-                    )
-                }
-                return@launch
-            }
             val insertedRes = repository.registerAsset(
                 title = title,
                 category = category,
@@ -663,8 +657,17 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
             )
             insertedRes.fold(
                 onSuccess = { rowId ->
+                    val symbolLabel = tokenSymbol.trim().uppercase().ifBlank { "NO SYMBOL" }
+                    val warningMsg = if (!advisory.isValid) advisory.summaryMessage else null
                     liveChainState.update {
-                        it.copy(statusBanner = "Registered $title [${tokenSymbol.trim().uppercase()}] in Room ledger.")
+                        it.copy(
+                            assetAdvisoryWarning = warningMsg,
+                            statusBanner = if (warningMsg != null) {
+                                "Registered $title [$symbolLabel] with advisory metadata warnings."
+                            } else {
+                                "Registered $title [$symbolLabel] in Room ledger."
+                            }
+                        )
                     }
                     if (publishToContract) {
                         val cleanTitle = title.trim()
@@ -686,11 +689,11 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                                 valuationUsd
                             )
                         )
-                        publishAssetToSmartContract(entity)
+                        publishAssetToSmartContract(entity, userApproved = true)
                     }
                 },
                 onFailure = { err ->
-                    val errMsg = err.message ?: "Pre-flight asset validation failed."
+                    val errMsg = err.message ?: "Unable to save asset record."
                     liveChainState.update {
                         it.copy(assetPreflightError = errMsg, statusBanner = errMsg)
                     }
@@ -699,20 +702,23 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun publishAssetToSmartContract(asset: AssetEntity) {
+    fun publishAssetToSmartContract(
+        asset: AssetEntity,
+        userApproved: Boolean = true
+    ) {
         viewModelScope.launch {
             liveChainState.update {
                 it.copy(
                     isPublishingAssetContract = true,
                     assetPreflightError = null,
+                    assetAdvisoryWarning = null,
                     assetContractStatus = null,
+                    pendingContractGasSummary = null,
                     pendingEip681ContractUri = null
                 )
             }
-            val validation = AssetPreFlightValidator.validateEntity(asset)
-            if (!validation.isValid) {
-                val errMsg = validation.summaryMessage
-                    ?: "Pre-flight validation failed: tokenSymbol, tokenSupply, and tokenUnitPriceUSD are required."
+            if (!userApproved) {
+                val errMsg = "Transaction rejected: explicit user authorization is required before submitting to Base Mainnet."
                 liveChainState.update {
                     it.copy(
                         isPublishingAssetContract = false,
@@ -723,27 +729,72 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            val eip681Res = AssetPreFlightValidator.buildRegisterAssetEip681Uri(asset)
-            val eip681Uri = eip681Res.getOrNull()
+            // Advisory metadata check — generates warnings only; never blocks user transactions.
+            val advisory = com.example.domain.AssetValidationScanner.assessAdvisory(asset)
+            val warningText = advisory.advisorySummary
+
+            // Enforce actual EVM ABI / contract address invariants only.
+            val payloadRes = AssetPreFlightValidator.prepareRegisterAssetPayload(asset)
+            if (payloadRes.isFailure) {
+                val errMsg = payloadRes.exceptionOrNull()?.message
+                    ?: "Smart-contract ABI invariant check failed."
+                liveChainState.update {
+                    it.copy(
+                        isPublishingAssetContract = false,
+                        assetAdvisoryWarning = warningText,
+                        assetPreflightError = errMsg,
+                        statusBanner = errMsg
+                    )
+                }
+                return@launch
+            }
+            val payload = payloadRes.getOrThrow()
+            val activeFrom = walletManager.getActiveAddress()
+                ?: liveChainState.value.activeWalletAddress
+            val estimatedGasUnits = runCatching {
+                repository.estimateRegisterAssetGas(
+                    calldata = payload.calldata,
+                    targetContractAddress = payload.targetContractAddress,
+                    fromAddress = activeFrom
+                ).getOrNull()
+            }.getOrNull()
+            val gasSummary = if (estimatedGasUnits != null) {
+                "Chain: Base Mainnet (8453) · Contract: ${payload.targetContractAddress.take(10)}...${payload.targetContractAddress.takeLast(6)} · RPC Est. Gas: %,d units · Value: 0 ETH".format(
+                    java.util.Locale.US,
+                    estimatedGasUnits
+                )
+            } else {
+                "Chain: Base Mainnet (8453) · Contract: ${payload.targetContractAddress.take(10)}...${payload.targetContractAddress.takeLast(6)} · Gas Limit Cap: %,d units (live estimate pending wallet) · Value: 0 ETH".format(
+                    java.util.Locale.US,
+                    payload.recommendedGasLimit
+                )
+            }
+            val assetLabel = asset.tokenSymbol.ifBlank { asset.title.ifBlank { "Asset #${asset.id}" } }
 
             if (walletManager.getActiveAddress() != null) {
-                val txRes = walletManager.publishAssetToContract(asset)
+                val txRes = walletManager.publishAssetToContract(
+                    asset = asset,
+                    targetContractAddress = payload.targetContractAddress,
+                    userAuthorized = true
+                )
                 txRes.fold(
                     onSuccess = { txHash ->
                         repository.captureTransactionAndPoll(
                             sendTimeTxHash = txHash,
                             coinbaseTxId = null,
-                            targetAddress = AnikaConstants.GARCIA_CONTRACT_ADDRESS,
+                            targetAddress = payload.targetContractAddress,
                             assetId = asset.id.takeIf { it > 0L },
-                            note = "Contract publish ${asset.tokenSymbol} (${asset.tokenSupply} @ $${asset.tokenUnitPriceUsd})",
+                            note = "Contract publish $assetLabel (${asset.tokenSupply} @ $${asset.tokenUnitPriceUsd})",
                             pollingScope = viewModelScope
                         )
                         liveChainState.update {
                             it.copy(
                                 isPublishingAssetContract = false,
-                                assetContractStatus = "Broadcasted ${asset.tokenSymbol} to Base Contract ${AnikaConstants.GARCIA_CONTRACT_ADDRESS.take(12)}... Tx: ${txHash.take(14)}...",
-                                pendingEip681ContractUri = eip681Uri,
-                                statusBanner = "Published ${asset.tokenSymbol} to Base Mainnet: ${txHash.take(14)}..."
+                                assetAdvisoryWarning = warningText,
+                                pendingContractGasSummary = gasSummary,
+                                assetContractStatus = "Broadcasted $assetLabel to Base Contract ${payload.targetContractAddress.take(12)}... Tx: $txHash",
+                                pendingEip681ContractUri = payload.eip681Uri,
+                                statusBanner = "Published $assetLabel to Base Mainnet: ${txHash.take(14)}..."
                             )
                         }
                     },
@@ -751,8 +802,10 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                         liveChainState.update {
                             it.copy(
                                 isPublishingAssetContract = false,
+                                assetAdvisoryWarning = warningText,
+                                pendingContractGasSummary = gasSummary,
                                 assetPreflightError = "Smart contract broadcast error: ${err.message}",
-                                pendingEip681ContractUri = eip681Uri,
+                                pendingEip681ContractUri = payload.eip681Uri,
                                 statusBanner = "Contract call failed: ${err.message}"
                             )
                         }
@@ -762,9 +815,11 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                 liveChainState.update {
                     it.copy(
                         isPublishingAssetContract = false,
-                        pendingEip681ContractUri = eip681Uri,
-                        assetContractStatus = "Pre-flight PASSED for ${asset.tokenSymbol} (Supply: ${asset.tokenSupply}, Unit Price: $${asset.tokenUnitPriceUsd}). Sign via Coinbase Wallet EIP-681 or load a Web3j signer on Base L2 tab.",
-                        statusBanner = "Pre-flight passed for ${asset.tokenSymbol}. Ready for Base Mainnet signature."
+                        assetAdvisoryWarning = warningText,
+                        pendingContractGasSummary = gasSummary,
+                        pendingEip681ContractUri = payload.eip681Uri,
+                        assetContractStatus = "Transaction payload ready for $assetLabel (Supply: ${asset.tokenSupply}, Unit Price: $${asset.tokenUnitPriceUsd}). Wallet signature required — sign via Coinbase Wallet EIP-681 or load a local signer on Base L2 tab.",
+                        statusBanner = "Prepared $assetLabel for Base Mainnet wallet authorization."
                     )
                 }
             }
@@ -775,7 +830,9 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
         liveChainState.update {
             it.copy(
                 assetPreflightError = null,
+                assetAdvisoryWarning = null,
                 assetContractStatus = null,
+                pendingContractGasSummary = null,
                 pendingEip681ContractUri = null
             )
         }
@@ -880,11 +937,18 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                 tokenUnitPriceUsd = tokenUnitPriceUsd
             ).fold(
                 onSuccess = { updated ->
+                    val advisory = com.example.domain.AssetValidationScanner.assessAdvisory(updated)
+                    val symLabel = updated.tokenSymbol.ifBlank { "UNSET" }
                     liveChainState.update {
                         it.copy(
                             assetPreflightError = null,
-                            assetContractStatus = "Schema repaired for '${updated.title}' (${updated.tokenSymbol}). Eligible for Base Mainnet anchoring.",
-                            statusBanner = "Updated token valuation for ${updated.tokenSymbol}."
+                            assetAdvisoryWarning = advisory.advisorySummary,
+                            assetContractStatus = if (advisory.isMetadataComplete) {
+                                "Metadata verified for '${updated.title}' ($symLabel · 100% quality score)."
+                            } else {
+                                "Metadata updated for '${updated.title}' ($symLabel · ${advisory.dataQualityScorePercent}% quality score)."
+                            },
+                            statusBanner = "Updated token metadata for ${updated.title}."
                         )
                     }
                 },
@@ -906,20 +970,11 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val target = liveChainState.value.activeWalletAddress
         viewModelScope.launch {
-            if (assetId != null) {
-                val eligibility = repository.validateAssetForBaseAnchoring(assetId)
-                if (eligibility.isFailure) {
-                    val errMsg = eligibility.exceptionOrNull()?.message
-                        ?: "Base Mainnet anchor blocked: tokenSymbol, tokenSupply, and tokenUnitPriceUSD are required."
-                    liveChainState.update {
-                        it.copy(
-                            assetPreflightError = errMsg,
-                            assetContractStatus = null,
-                            statusBanner = errMsg
-                        )
-                    }
-                    return@launch
-                }
+            // Advisory metadata check only — never prevents recording or polling a Base transaction receipt.
+            val advisoryWarning = if (assetId != null) {
+                repository.inspectAssetMetadataAdvisory(assetId).getOrNull()?.advisorySummary
+            } else {
+                null
             }
             val saved = repository.captureTransactionAndPoll(
                 sendTimeTxHash = sendTimeTxHash,
@@ -932,9 +987,15 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
             val msg = if (saved.status == "HASH_MISSING") {
                 "Recorded entry flagged: ${AnikaConstants.HASH_MISSING_SENTINEL}"
             } else {
-                "Captured ${saved.txHash.take(12)}... (PENDING); polling Base receipt."
+                "Captured ${saved.txHash.take(12)}... (${saved.status}); polling Base receipt."
             }
-            liveChainState.update { it.copy(statusBanner = msg) }
+            liveChainState.update {
+                it.copy(
+                    assetPreflightError = null,
+                    assetAdvisoryWarning = advisoryWarning,
+                    statusBanner = msg
+                )
+            }
         }
     }
 

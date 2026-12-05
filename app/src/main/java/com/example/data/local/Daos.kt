@@ -69,6 +69,17 @@ interface TrackedTransactionDao {
     @Query("SELECT * FROM tracked_transactions WHERE id = :id")
     suspend fun getById(id: Long): TrackedTransactionEntity?
 
+    @Query("SELECT * FROM tracked_transactions ORDER BY createdAt DESC")
+    suspend fun getAllOnce(): List<TrackedTransactionEntity>
+
+    @Query(
+        "SELECT * FROM tracked_transactions " +
+            "WHERE LOWER(txHash) = LOWER(:txHash) " +
+            "AND ((:assetId IS NULL AND assetId IS NULL) OR assetId = :assetId) " +
+            "LIMIT 1"
+    )
+    suspend fun findByHashAndAsset(txHash: String, assetId: Long?): TrackedTransactionEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(tx: TrackedTransactionEntity): Long
 
