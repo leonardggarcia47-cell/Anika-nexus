@@ -70,6 +70,7 @@ import com.example.ui.components.MetricTile
 import com.example.ui.components.StatusPill
 import com.example.ui.components.StatusTone
 import com.example.ui.components.TerminalCard
+import com.example.ui.components.UniversalLedgerDashboard
 import com.example.ui.components.formatUsd
 
 @Composable
@@ -598,6 +599,10 @@ private fun FinanceLedgerTab(
                     Text("POST TO GENERAL LEDGER")
                 }
             }
+        }
+
+        item {
+            UniversalLedgerDashboard(ledgerEntries = state.entries)
         }
 
         item {
