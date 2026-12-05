@@ -98,6 +98,85 @@
         "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp via FieldValue.serverTimestamp()" }
       },
       "required": ["userId", "category", "action", "detail", "createdAt"]
+    },
+    "FinancialInstrument": {
+      "title": "FinancialInstrument",
+      "description": "Registered ANIKA proprietary or third-party financial instrument record (legal claim separate from token representation)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "instrumentId": { "type": "string" },
+        "marketDivision": { "type": "string" },
+        "instrumentFamily": { "type": "string" },
+        "title": { "type": "string" },
+        "lifecycleState": { "type": "string" },
+        "legalClassification": { "type": "string" },
+        "principalCents": { "type": "integer" },
+        "paidPrincipalCents": { "type": "integer" },
+        "interestRateBps": { "type": "integer" },
+        "currency": { "type": "string" },
+        "issuerName": { "type": "string" },
+        "payeeName": { "type": "string" },
+        "currentHolderName": { "type": "string" },
+        "documentHash": { "type": "string" },
+        "isCollateralPledged": { "type": "boolean" },
+        "baseTxHash": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "instrumentId", "marketDivision", "instrumentFamily", "title", "principalCents", "documentHash", "createdAt"]
+    },
+    "VaultLedgerEntry": {
+      "title": "VaultLedgerEntry",
+      "description": "Immutable SHA-256 hash-chained vault ledger posting entry",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "vaultType": { "type": "string" },
+        "balanceBucket": { "type": "string" },
+        "deltaCents": { "type": "integer" },
+        "resultingBalanceCents": { "type": "integer" },
+        "auditDigest": { "type": "string" },
+        "memo": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "vaultType", "balanceBucket", "deltaCents", "resultingBalanceCents", "auditDigest", "createdAt"]
+    },
+    "SuperBuildRecord": {
+      "title": "SuperBuildRecord",
+      "description": "Verified legal research case or commercial intelligence record with SHA-256 digest",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "recordId": { "type": "string" },
+        "recordType": { "type": "string" },
+        "title": { "type": "string" },
+        "authorityTier": { "type": "string" },
+        "citation": { "type": "string" },
+        "sourceUrl": { "type": "string" },
+        "digest": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "recordId", "recordType", "title", "authorityTier", "digest", "createdAt"]
+    },
+    "RevenueRecord": {
+      "title": "RevenueRecord",
+      "description": "Payment receipt record tagged strictly as TEST_MODE or LIVE_VERIFIED with SHA-256 digest",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "recordId": { "type": "string" },
+        "receiptNumber": { "type": "string" },
+        "paymentMode": { "type": "string" },
+        "grossAmountCents": { "type": "integer" },
+        "processingFeeCents": { "type": "integer" },
+        "netAmountCents": { "type": "integer" },
+        "status": { "type": "string" },
+        "receiptDigestSha256": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "recordId", "receiptNumber", "paymentMode", "grossAmountCents", "receiptDigestSha256", "createdAt"]
     }
   },
   "firestore": {
@@ -124,6 +203,22 @@
     "/users/{userId}/audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Immutable security and operational audit logs"
+    },
+    "/users/{userId}/financial_instruments/{instrumentId}": {
+      "schema": { "$ref": "#/entities/FinancialInstrument" },
+      "description": "Per-user financial instruments registry (retire-only, no delete)"
+    },
+    "/users/{userId}/vault_ledger_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/VaultLedgerEntry" },
+      "description": "Immutable per-user vault ledger postings"
+    },
+    "/users/{userId}/super_build_records/{recordId}": {
+      "schema": { "$ref": "#/entities/SuperBuildRecord" },
+      "description": "Per-user Super Build legal research and commercial intelligence records"
+    },
+    "/users/{userId}/revenue_records/{recordId}": {
+      "schema": { "$ref": "#/entities/RevenueRecord" },
+      "description": "Per-user Revenue Engine v1.0 payment receipts (TEST_MODE / LIVE_VERIFIED)"
     }
   }
 }

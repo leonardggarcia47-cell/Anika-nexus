@@ -71,6 +71,7 @@ data class AppBuilderUiState(
     val aiUpgradePlan: String? = null,
     val isGeneratingAiPlan: Boolean = false,
     val exportReportMarkdown: String? = null,
+    val replitConnectorSpecMarkdown: String? = null,
     val hasComparedCommits: Boolean = false,
     val hasProbedDeployment: Boolean = false,
     val hasInspectedSourceFile: Boolean = false,
@@ -186,6 +187,7 @@ private data class LocalEphemeralState(
     val aiUpgradePlan: String? = null,
     val isGeneratingAiPlan: Boolean = false,
     val exportReportMarkdown: String? = null,
+    val replitConnectorSpecMarkdown: String? = null,
     val hasComparedCommits: Boolean = false,
     val hasProbedDeployment: Boolean = false,
     val hasInspectedSourceFile: Boolean = false,
@@ -247,6 +249,7 @@ class AppBuilderViewModel(application: Application) : AndroidViewModel(applicati
             aiUpgradePlan = st.aiUpgradePlan,
             isGeneratingAiPlan = st.isGeneratingAiPlan,
             exportReportMarkdown = st.exportReportMarkdown,
+            replitConnectorSpecMarkdown = st.replitConnectorSpecMarkdown,
             hasComparedCommits = st.hasComparedCommits,
             hasProbedDeployment = st.hasProbedDeployment,
             hasInspectedSourceFile = st.hasInspectedSourceFile,
@@ -302,6 +305,20 @@ class AppBuilderViewModel(application: Application) : AndroidViewModel(applicati
     }
     fun selectBridgePath(path: BridgeWorkflowPath) = local.update { it.copy(selectedBridgePath = path) }
     fun dismissFileViewer() = local.update { it.copy(viewedFilePath = null, viewedFileContent = null) }
+    fun openReplitConnectorSpec() {
+        val current = uiState.value
+        val replitApps = current.registeredApps.filter {
+            it.platformOrigin == BuilderPlatformOrigin.REPLIT.name ||
+                it.platformOrigin == BuilderPlatformOrigin.HYBRID_SYNCED.name
+        }
+        val spec = AppIntelligenceEngine.buildReplitConnectorSpecification(
+            replitStatus = current.replitStatus,
+            githubStatus = current.githubStatus,
+            replitApps = replitApps
+        )
+        local.update { it.copy(replitConnectorSpecMarkdown = spec) }
+    }
+    fun dismissReplitConnectorSpec() = local.update { it.copy(replitConnectorSpecMarkdown = null) }
     fun clearMessages() = local.update { it.copy(errorMessage = null, infoMessage = null) }
 
     fun connectAndVerifyGitHub(tokenInput: String) {
@@ -575,6 +592,134 @@ class AppBuilderViewModel(application: Application) : AndroidViewModel(applicati
                 )
             }.onFailure { err ->
                 local.update { it.copy(isBusy = false, errorMessage = AppBuilderSecurityGuard.redactSecrets(err.message ?: "Discovery failed")) }
+            }
+        }
+    }
+
+    fun discoverLovableSyncedRepos(publicOwnerOrBlank: String) {
+        viewModelScope.launch {
+            val token = vault.getSecret(CredentialProviderKey.GITHUB_TOKEN)
+            val owner = publicOwnerOrBlank.trim().ifBlank { null }
+            local.update { it.copy(isBusy = true, busyLabel = "Scanning GitHub for Lovable-synced projects...") }
+            lovableAdapter.discoverViaGitHubSync(token, owner).onSuccess { repos ->
+                local.update { s ->
+                    s.copy(
+                        isBusy = false,
+                        discoveredRepos = repos,
+                        lovableStatus = s.lovableStatus.copy(discoveredCount = repos.size),
+                        infoMessage = if (repos.isNotEmpty()) {
+                            "Found ${repos.size} Lovable-synced repository(s). Tap Import to add to ANIKA NEXUS."
+                        } else {
+                            "0 repositories matched Lovable metadata hints. Connect Lovable MCP or run a full GitHub scan to inspect repos directly."
+                        }
+                    )
+                }
+                repository.recordSignedSyncEvent(
+                    applicationId = "DISCOVERY_LOVABLE",
+                    serviceId = AppBuilderServiceIds.LOVABLE_ADAPTER,
+                    platform = "LOVABLE",
+                    action = "LOVABLE_INVENTORY_SCAN",
+                    status = "SUCCESS",
+                    detail = "Scanned GitHub sync for Lovable projects: ${repos.size} matched."
+                )
+            }.onFailure { err ->
+                local.update { it.copy(isBusy = false, errorMessage = AppBuilderSecurityGuard.redactSecrets(err.message ?: "Lovable inventory scan failed")) }
+            }
+        }
+    }
+
+    fun discoverReplitWorkflowRepos(publicOwnerOrBlank: String) {
+        viewModelScope.launch {
+            val token = vault.getSecret(CredentialProviderKey.GITHUB_TOKEN)
+            val owner = publicOwnerOrBlank.trim().ifBlank { null }
+            local.update { it.copy(isBusy = true, busyLabel = "Scanning GitHub for Replit workflow repos...") }
+            replitAdapter.discoverViaGitHubWorkflow(token, owner).onSuccess { repos ->
+                local.update { s ->
+                    s.copy(
+                        isBusy = false,
+                        discoveredRepos = repos,
+                        replitStatus = s.replitStatus.copy(discoveredCount = repos.size),
+                        infoMessage = if (repos.isNotEmpty()) {
+                            "Found ${repos.size} Replit-origin repository(s). Tap Import to parse .replit & dependencies."
+                        } else {
+                            "0 repositories matched Replit metadata hints. Paste any repo URL above to inspect .replit / replit.nix directly."
+                        }
+                    )
+                }
+                repository.recordSignedSyncEvent(
+                    applicationId = "DISCOVERY_REPLIT",
+                    serviceId = AppBuilderServiceIds.REPLIT_ADAPTER,
+                    platform = "REPLIT",
+                    action = "REPLIT_INVENTORY_SCAN",
+                    status = "SUCCESS",
+                    detail = "Scanned GitHub workflow for Replit projects: ${repos.size} matched."
+                )
+            }.onFailure { err ->
+                local.update { it.copy(isBusy = false, errorMessage = AppBuilderSecurityGuard.redactSecrets(err.message ?: "Replit repo scan failed")) }
+            }
+        }
+    }
+
+    fun invokeLovableMcpTool(toolName: String) {
+        viewModelScope.launch {
+            val url = vault.getEndpointUrl(CredentialProviderKey.LOVABLE_ENDPOINT)
+            val token = vault.getSecret(CredentialProviderKey.LOVABLE_TOKEN).orEmpty()
+            if (url.isBlank() || token.isBlank()) {
+                local.update { it.copy(errorMessage = "Verify Lovable MCP endpoint and token before invoking tools.") }
+                return@launch
+            }
+            local.update { it.copy(isBusy = true, busyLabel = "Calling Lovable MCP tool: $toolName...") }
+            lovableAdapter.invokeMcpTool(url, token, toolName).onSuccess { output ->
+                local.update {
+                    it.copy(
+                        isBusy = false,
+                        viewedFilePath = "Lovable MCP · $toolName (redacted)",
+                        viewedFileContent = output,
+                        infoMessage = "Executed Lovable MCP tool '$toolName'."
+                    )
+                }
+                repository.recordSignedSyncEvent(
+                    applicationId = "CONNECTOR_LOVABLE",
+                    serviceId = AppBuilderServiceIds.LOVABLE_ADAPTER,
+                    platform = "LOVABLE",
+                    action = "MCP_TOOL_CALL",
+                    status = "SUCCESS",
+                    detail = "Invoked Lovable MCP tool '$toolName' (output redacted)."
+                )
+            }.onFailure { err ->
+                local.update { it.copy(isBusy = false, errorMessage = AppBuilderSecurityGuard.redactSecrets(err.message ?: "MCP tool call failed")) }
+            }
+        }
+    }
+
+    fun invokeReplitMcpTool(toolName: String) {
+        viewModelScope.launch {
+            val url = vault.getEndpointUrl(CredentialProviderKey.REPLIT_MCP_ENDPOINT)
+            val token = vault.getSecret(CredentialProviderKey.REPLIT_MCP_TOKEN).orEmpty()
+            if (url.isBlank() || token.isBlank()) {
+                local.update { it.copy(errorMessage = "Configure an official Replit MCP endpoint and token first.") }
+                return@launch
+            }
+            local.update { it.copy(isBusy = true, busyLabel = "Calling Replit MCP tool: $toolName...") }
+            replitAdapter.invokeOfficialMcpTool(url, token, toolName).onSuccess { output ->
+                local.update {
+                    it.copy(
+                        isBusy = false,
+                        viewedFilePath = "Replit MCP · $toolName (redacted)",
+                        viewedFileContent = output,
+                        infoMessage = "Executed Replit MCP tool '$toolName'."
+                    )
+                }
+                repository.recordSignedSyncEvent(
+                    applicationId = "CONNECTOR_REPLIT",
+                    serviceId = AppBuilderServiceIds.REPLIT_ADAPTER,
+                    platform = "REPLIT",
+                    action = "MCP_TOOL_CALL",
+                    status = "SUCCESS",
+                    detail = "Invoked Replit MCP tool '$toolName' (output redacted)."
+                )
+            }.onFailure { err ->
+                local.update { it.copy(isBusy = false, errorMessage = AppBuilderSecurityGuard.redactSecrets(err.message ?: "MCP tool call failed")) }
             }
         }
     }

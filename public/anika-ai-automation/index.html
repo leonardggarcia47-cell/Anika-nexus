@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ANIKA AI Business Automation — 24/7 Lead, Call &amp; Booking Automation</title>
+  <meta name="description" content="AI missed-call text-back, instant lead response, appointment booking, automated follow-up, and authorized digital invoicing for HVAC, plumbing, contractors, and local service companies." />
+  <style>
+    :root {
+      --bg: #090c12;
+      --surface: #111622;
+      --card: #161d2c;
+      --border: #263147;
+      --text: #f3f6fc;
+      --muted: #a1afc4;
+      --volt: #c8ff2e;
+      --emerald: #34d399;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top right, rgba(200,255,46,0.08), transparent 40%), var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 20px; }
+    .banner {
+      background: rgba(245,158,11,0.12);
+      border: 1px solid rgba(245,158,11,0.55);
+      color: #fde68a;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-bottom: 18px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 0 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { font-weight: 900; letter-spacing: 0.06em; color: var(--volt); font-size: 1rem; }
+    nav { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; font-size: 0.92rem; font-weight: 600; }
+    nav a:hover { color: var(--text); }
+    .btn {
+      display: inline-block;
+      background: var(--volt);
+      color: #090c12;
+      font-weight: 800;
+      padding: 12px 18px;
+      border-radius: 10px;
+      text-decoration: none;
+      border: 0;
+      cursor: pointer;
+      font-size: 0.95rem;
+    }
+    .btn-outline {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .hero { padding: 52px 0 32px; display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 28px; align-items: center; }
+    .eyebrow { color: var(--emerald); font-family: ui-monospace, monospace; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; }
+    h1 { font-size: clamp(2rem, 4.8vw, 3.25rem); line-height: 1.07; margin: 10px 0 14px; }
+    .lead { color: var(--muted); font-size: 1.06rem; margin-bottom: 22px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .chip { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 6px 11px; border-radius: 999px; font-size: 0.8rem; }
+    .calc { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 22px; }
+    .calc-out { font-size: 2rem; font-weight: 900; color: var(--volt); font-family: ui-monospace, monospace; margin: 6px 0; }
+    section { padding: 34px 0; }
+    h2 { font-size: 1.7rem; margin: 0 0 8px; }
+    .section-sub { color: var(--muted); margin: 0 0 22px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+    }
+    .card.featured { border-color: var(--volt); box-shadow: 0 0 0 1px rgba(200,255,46,0.25); }
+    .pill {
+      align-self: flex-start;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(200,255,46,0.14);
+      color: var(--volt);
+    }
+    .price { font-size: 1.95rem; font-weight: 900; color: var(--emerald); margin: 10px 0 2px; font-family: ui-monospace, monospace; }
+    .price span { font-size: 0.88rem; color: var(--muted); font-weight: 500; font-family: inherit; }
+    .meta { color: var(--muted); font-size: 0.86rem; margin: 0 0 10px; }
+    ul.deliverables { padding-left: 18px; color: var(--text); font-size: 0.9rem; flex: 1; margin: 10px 0 18px; }
+    ul.deliverables li { margin-bottom: 6px; }
+    form { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; display: grid; gap: 12px; }
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    input, select, textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #0b0f17;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    .status { font-size: 0.9rem; color: var(--emerald); min-height: 20px; }
+    footer { border-top: 1px solid var(--border); margin-top: 40px; padding: 20px 0 36px; color: var(--muted); font-size: 0.82rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="banner">
+      <strong>Payment Mode Disclosure:</strong> Checkout &amp; payment webhooks run in <strong>TEST MODE</strong> until live payment credentials are enabled and confirmed under a signed service agreement. No card is charged on this intake form.
+    </div>
+
+    <header>
+      <div class="brand">ANIKA AI BUSINESS AUTOMATION</div>
+      <nav>
+        <a href="#services">Capabilities</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#book">Book Demo</a>
+        <a class="btn" href="#book">Request Quote</a>
+      </nav>
+    </header>
+
+    <div class="hero">
+      <div>
+        <div class="eyebrow">ANIKA INC · ELK PLAIN, WA · LOCAL SERVICE AUTOMATION</div>
+        <h1>Never Lose Another Emergency Call While on a Job Site.</h1>
+        <p class="lead">
+          Turn missed calls and website inquiries into booked appointments in under 30 seconds.
+          Built specifically for HVAC teams, plumbing companies, trade contractors, and local small businesses.
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a class="btn" href="#book">Book a Live Demo</a>
+          <a class="btn btn-outline" href="#pricing">See Transparent Pricing</a>
+        </div>
+        <div class="chips">
+          <span class="chip">HVAC Companies</span>
+          <span class="chip">Plumbing Businesses</span>
+          <span class="chip">General Contractors</span>
+          <span class="chip">Local Service Teams</span>
+          <span class="chip">Small Businesses</span>
+        </div>
+      </div>
+
+      <div class="calc">
+        <div class="eyebrow">ESTIMATED MISSED-CALL RECOVERY (ILLUSTRATIVE)</div>
+        <p class="meta">Estimate only — not guaranteed revenue.</p>
+        <label for="missedCalls">Missed calls per week: <strong id="mcVal">6</strong></label>
+        <input id="missedCalls" type="range" min="1" max="40" value="6" oninput="updateCalc()" />
+        <label for="avgJob" style="margin-top:10px;">Average job ticket (USD):</label>
+        <input id="avgJob" type="number" min="50" max="25000" value="450" oninput="updateCalc()" />
+        <label for="closeRate" style="margin-top:10px;">Booking conversion (%): <strong id="crVal">35%</strong></label>
+        <input id="closeRate" type="range" min="10" max="80" value="35" oninput="updateCalc()" />
+        <div style="margin-top:14px;">
+          <div class="meta">Illustrative monthly recoverable job value:</div>
+          <div class="calc-out" id="calcOut">$4,095</div>
+          <div class="meta">Formula: missed calls/wk &times; 4.33 &times; ticket &times; conversion %</div>
+        </div>
+      </div>
+    </div>
+
+    <section id="services">
+      <h2>What We Build &amp; Manage</h2>
+      <p class="section-sub">One reliable stack connecting your website, lead capture, AI responses, booking calendar, and authorized digital invoicing.</p>
+      <div class="grid">
+        <div class="card"><h3>Instant AI Lead Response</h3><p class="meta">Replies to web forms and missed calls with clear service questions (zip code, urgency, system type) and hands warm leads to your crew.</p></div>
+        <div class="card"><h3>Appointment Booking</h3><p class="meta">Captures preferred windows, confirms appointments, and sends automated reminders to cut no-shows.</p></div>
+        <div class="card"><h3>Automated Quote Follow-Up</h3><p class="meta">Polite 3-day, 7-day, and 30-day check-ins on open estimates so jobs don't quietly go cold.</p></div>
+        <div class="card"><h3>Invoicing &amp; Digital Receipts</h3><p class="meta">Clean itemized invoices, verified payment links, tamper-evident SHA-256 digital receipts, and organized accounting exports.</p></div>
+      </div>
+    </section>
+
+    <section id="pricing">
+      <h2>Service Catalog &amp; Subscription Plans</h2>
+      <p class="section-sub">Straightforward month-to-month plans. Cancel or pause anytime. Human approval before any live billing change.</p>
+      <div class="grid">
+        <article class="card">
+          <span class="pill">STARTER</span>
+          <h3>AI Missed-Call &amp; Lead Responder</h3>
+          <p class="meta">HVAC &middot; Plumbing &middot; Local Service</p>
+          <div class="price">$297<span>/month</span></div>
+          <p class="meta">One-time onboarding: $499</p>
+          <ul class="deliverables">
+            <li>24/7 missed-call &amp; web-form AI responder</li>
+            <li>Lead capture widget &amp; CRM pipeline</li>
+            <li>Service-area &amp; urgency qualification</li>
+            <li>Weekly lead &amp; response-time summary</li>
+          </ul>
+          <a class="btn" href="#book" onclick="selectPlan('ANIKA-AI-START-MO')">Select Starter</a>
+        </article>
+
+        <article class="card featured">
+          <span class="pill">GROWTH &middot; MOST POPULAR</span>
+          <h3>AI Dispatch, Booking &amp; Follow-Up Suite</h3>
+          <p class="meta">HVAC &middot; Plumbing &middot; Contractors</p>
+          <div class="price">$597<span>/month</span></div>
+          <p class="meta">One-time onboarding: $799</p>
+          <ul class="deliverables">
+            <li>Everything in Starter plus appointment booking</li>
+            <li>7-day &amp; 30-day quote follow-up sequences</li>
+            <li>Digital invoicing &amp; authorized payment links</li>
+            <li>Seasonal tune-up reminder campaigns</li>
+          </ul>
+          <a class="btn" href="#book" onclick="selectPlan('ANIKA-AI-GROWTH-MO')">Select Growth</a>
+        </article>
+
+        <article class="card">
+          <span class="pill">ENTERPRISE</span>
+          <h3>Multi-Crew Autonomous Operations</h3>
+          <p class="meta">Multi-Truck Contractors &middot; Small Business</p>
+          <div class="price">$1,197<span>/month</span></div>
+          <p class="meta">One-time onboarding: $1,499</p>
+          <ul class="deliverables">
+            <li>Everything in Growth for up to 15 crews</li>
+            <li>Custom webhook &amp; accounting ledger sync</li>
+            <li>Customer support portal &amp; executive KPIs</li>
+            <li>Compliance Sentinel approval controls</li>
+          </ul>
+          <a class="btn" href="#book" onclick="selectPlan('ANIKA-AI-ENT-MO')">Select Enterprise</a>
+        </article>
+
+        <article class="card">
+          <span class="pill">ONE-TIME LAUNCH</span>
+          <h3>Turnkey Service Website &amp; CRM Launch</h3>
+          <p class="meta">Small Business &middot; New Contractors</p>
+          <div class="price">$1,499<span> one-time</span></div>
+          <p class="meta">No extra setup fee</p>
+          <ul class="deliverables">
+            <li>Mobile-first local service website</li>
+            <li>Embedded quote &amp; booking intake forms</li>
+            <li>Test-mode verified checkout &amp; receipt setup</li>
+            <li>Owner handoff playbook in 7 days</li>
+          </ul>
+          <a class="btn" href="#book" onclick="selectPlan('ANIKA-AI-SITE-ONCE')">Select Website</a>
+        </article>
+      </div>
+    </section>
+
+    <section id="book">
+      <h2>Lead Capture &amp; Appointment Request</h2>
+      <p class="section-sub">Tell us about your business and preferred callback window. No obligation and no automatic charges.</p>
+      <form id="leadForm">
+        <div class="form-row">
+          <div><label for="businessName">Business Name *</label><input id="businessName" name="businessName" required placeholder="e.g., Pierce County HVAC &amp; Heating" /></div>
+          <div><label for="contactName">Your Name *</label><input id="contactName" name="contactName" required placeholder="Full name" /></div>
+        </div>
+        <div class="form-row">
+          <div><label for="email">Work Email *</label><input id="email" name="email" type="email" required placeholder="owner@yourcompany.com" /></div>
+          <div><label for="phone">Phone Number *</label><input id="phone" name="phone" required placeholder="(253) 555-0199" /></div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label for="vertical">Business Vertical</label>
+            <select id="vertical" name="vertical">
+              <option value="HVAC">HVAC Company</option>
+              <option value="PLUMBING">Plumbing Business</option>
+              <option value="CONTRACTOR">General / Trade Contractor</option>
+              <option value="LOCAL_SERVICE">Local Service Company</option>
+              <option value="SMALL_BUSINESS">Small Business</option>
+            </select>
+          </div>
+          <div><label for="interestedSku">Selected Plan SKU</label><input id="interestedSku" name="interestedSku" placeholder="ANIKA-AI-GROWTH-MO" /></div>
+          <div><label for="preferredTime">Preferred Callback Window</label><input id="preferredTime" name="preferredTime" placeholder="e.g., Tue 2:00 PM PT" /></div>
+        </div>
+        <div><label for="notes">Biggest Workflow Bottleneck</label><textarea id="notes" name="notes" rows="3" placeholder="Missed emergency calls, slow quote follow-up, manual invoicing..."></textarea></div>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+          <button class="btn" type="submit">Submit Inquiry &amp; Request Booking</button>
+          <span class="status" id="formStatus" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <footer>
+      <div>&copy; 2026 ANIKA INC &middot; ANIKA AI BUSINESS AUTOMATION &middot; Elk Plain, WA</div>
+      <div>Operated on Anika Nexus / Meta Muse shared services &middot; Test-mode billing until authorized live activation.</div>
+    </footer>
+  </div>
+
+  <script>
+    function updateCalc() {
+      var mc = parseInt(document.getElementById('missedCalls').value || '0', 10);
+      var job = parseFloat(document.getElementById('avgJob').value || '0');
+      var cr = parseInt(document.getElementById('closeRate').value || '0', 10);
+      document.getElementById('mcVal').textContent = mc;
+      document.getElementById('crVal').textContent = cr + '%';
+      var est = Math.round(mc * 4.33 * Math.max(0, job) * (cr / 100));
+      document.getElementById('calcOut').textContent = '$' + est.toLocaleString('en-US');
+    }
+    function selectPlan(sku) {
+      document.getElementById('interestedSku').value = sku;
+    }
+    document.getElementById('leadForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var status = document.getElementById('formStatus');
+      status.textContent = 'Submitting inquiry...';
+      var payload = Object.fromEntries(new FormData(e.target).entries());
+      var apiBase = window.ANIKA_REVENUE_API_BASE || '';
+      if (!apiBase) {
+        status.textContent = 'Inquiry prepared locally. Point window.ANIKA_REVENUE_API_BASE to your deployed FastAPI gateway to store remotely.';
+        return;
+      }
+      try {
+        var res = await fetch(apiBase.replace(/\/$/, '') + '/api/v1/revenue/public/leads', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        status.textContent = res.ok
+          ? 'Thank you! Your lead & booking request was logged.'
+          : 'API returned HTTP ' + res.status + '. Please verify gateway status.';
+      } catch (err) {
+        status.textContent = 'Network unreachable — please retry once the API endpoint is live.';
+      }
+    });
+    updateCalc();
+  </script>
+</body>
+</html>

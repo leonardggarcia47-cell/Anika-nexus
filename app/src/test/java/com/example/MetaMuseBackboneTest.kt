@@ -109,7 +109,7 @@ class MetaMuseBackboneTest {
     @Test
     fun testCanonicalServiceRegistryIntegrity() {
         val registry = MetaMuseBackbone.canonicalServiceRegistry
-        assertEquals(25, registry.size)
+        assertEquals(45, registry.size)
 
         val names = registry.map { it.name }.toSet()
         assertTrue(names.contains("lovable.platform.adapter"))
@@ -117,6 +117,26 @@ class MetaMuseBackboneTest {
         assertTrue(names.contains("anika.external.app.registry"))
         assertTrue(names.contains("anika.app.builder.bridge"))
         assertTrue(names.contains("anika.application.intelligence"))
+        assertTrue(names.contains("anika.instrument.factory"))
+        assertTrue(names.contains("anika.instrument.registry"))
+        assertTrue(names.contains("anika.universal.vault"))
+        assertTrue(names.contains("anika.balance.engine"))
+        assertTrue(names.contains("anika.withdrawal.engine"))
+        assertTrue(names.contains("anika.ucc.compliance"))
+        assertTrue(names.contains("anika.superbuild.orchestrator"))
+        assertTrue(names.contains("anika.ucc.knowledge.engine"))
+        assertTrue(names.contains("anika.lois.legal.research"))
+        assertTrue(names.contains("anika.business.analytics"))
+        assertTrue(names.contains("anika.collateral.management"))
+        assertTrue(names.contains("anika.autonomous.education"))
+        assertTrue(names.contains("anika.compliance.sentinel"))
+        assertTrue(names.contains("anika.revenue.engine"))
+        assertTrue(names.contains("anika.product.factory"))
+        assertTrue(names.contains("anika.customer.acquisition"))
+        assertTrue(names.contains("anika.sales.commerce"))
+        assertTrue(names.contains("anika.payment.webhooks"))
+        assertTrue(names.contains("anika.revenue.ledger"))
+        assertTrue(names.contains("anika.ai.business.automation"))
 
         registry.forEach { entry ->
             assertTrue("ID must start with REG_", entry.id.startsWith("REG_"))
@@ -166,7 +186,7 @@ class MetaMuseBackboneTest {
 
         assertTrue(report.contains("META MUSE v9.0 EXECUTIVE AUDIT REPORT"))
         assertTrue(report.contains("Application ID: com.aistudio.anikanexus.osckyd"))
-        assertTrue(report.contains("Room Migrated 5 -> 7"))
+        assertTrue(report.contains("Room Migrated 5 -> 10"))
         assertTrue(report.contains("Net Realized Operating Income: $70000.00"))
         assertTrue(report.contains("PAUSED (Default)"))
     }

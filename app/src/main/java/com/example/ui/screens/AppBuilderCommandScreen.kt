@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,9 +26,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -293,6 +297,82 @@ fun AppBuilderCommandScreen(
             }
         )
     }
+
+    // Replit Connector Specification modal (Copy / Share)
+    val replitSpec = uiState.replitConnectorSpecMarkdown
+    if (replitSpec != null) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissReplitConnectorSpec() },
+            containerColor = ConsoleSurface,
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Replit Connector Specification",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = ElectricVolt,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { viewModel.dismissReplitConnectorSpec() }) {
+                        Icon(Icons.Default.Close, contentDescription = "Close specification", tint = Color.White)
+                    }
+                }
+            },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(360.dp)
+                        .background(ObsidianVoid, RoundedCornerShape(8.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = replitSpec,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = Color(0xFFE5E7EB)
+                    )
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = { clipboard.setText(AnnotatedString(replitSpec)) },
+                        modifier = Modifier.testTag("btn_copy_replit_spec")
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy spec", tint = ElectricVolt, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Copy", color = ElectricVolt)
+                    }
+                    TextButton(
+                        onClick = {
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "ANIKA INC Replit Connector Specification")
+                                putExtra(Intent.EXTRA_TEXT, replitSpec)
+                            }
+                            context.startActivity(Intent.createChooser(sendIntent, "Share Replit Connector Specification"))
+                        },
+                        modifier = Modifier.testTag("btn_share_replit_spec")
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = "Share spec", tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Share", color = Color.White)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.dismissReplitConnectorSpec() }) {
+                    Text("Done", color = ElectricVolt)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -308,6 +388,15 @@ private fun ConnectorsAndDiscoveryTab(
         contentPadding = PaddingValues(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item {
+            AnikaFiveLayerArchitectureCard(
+                lovableState = uiState.lovableStatus.authState,
+                replitState = uiState.replitStatus.authState,
+                githubState = uiState.githubStatus.authState,
+                registeredAppCount = uiState.registeredApps.size
+            )
+        }
+
         item {
             SectionHeader(
                 title = "QUICK REPOSITORY INSPECTION",
@@ -373,8 +462,9 @@ private fun ConnectorsAndDiscoveryTab(
                 testTagPrefix = "lovable",
                 onConnect = { url, tok -> viewModel.connectAndVerifyLovableMcp(url, tok) },
                 onDisconnect = { viewModel.disconnectProvider("LOVABLE") },
-                secondaryActionLabel = "Discover Synced Lovable Repos via GitHub",
-                onSecondaryAction = { viewModel.discoverGitHubRepos(publicOwnerInput) }
+                secondaryActionLabel = "Discover Synced Lovable Projects via GitHub",
+                onSecondaryAction = { viewModel.discoverLovableSyncedRepos(publicOwnerInput) },
+                onInvokeMcpTool = { toolName -> viewModel.invokeLovableMcpTool(toolName) }
             )
         }
 
@@ -389,7 +479,10 @@ private fun ConnectorsAndDiscoveryTab(
                 onConnect = { url, tok -> viewModel.connectAndVerifyReplitMcp(url, tok) },
                 onDisconnect = { viewModel.disconnectProvider("REPLIT") },
                 secondaryActionLabel = "Scan Replit Repos (.replit / replit.nix) via GitHub",
-                onSecondaryAction = { viewModel.discoverGitHubRepos(publicOwnerInput) }
+                onSecondaryAction = { viewModel.discoverReplitWorkflowRepos(publicOwnerInput) },
+                tertiaryActionLabel = "View Replit Connector Specification",
+                onTertiaryAction = { viewModel.openReplitConnectorSpec() },
+                onInvokeMcpTool = { toolName -> viewModel.invokeReplitMcpTool(toolName) }
             )
         }
 

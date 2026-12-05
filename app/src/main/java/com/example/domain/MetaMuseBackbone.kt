@@ -75,7 +75,7 @@ object MetaMuseBackbone {
     const val PLATFORM_PACKAGE_ACTUAL = "com.aistudio.anikanexus.osckyd"
     const val PLATFORM_NAMESPACE_ACTUAL = "com.example"
     const val ROOM_VERSION_BASELINE = 5
-    const val ROOM_VERSION_MIGRATED = 7
+    const val ROOM_VERSION_MIGRATED = 10
     const val TARGET_DEVICE = "Motorola moto g (2025) XT2513V"
 
     /**
@@ -147,8 +147,8 @@ object MetaMuseBackbone {
     }
 
     /**
-     * Comprehensive inventory of all 25 routes and domain engines mapped to Meta Muse v9.1
-     * (20 core v9.0 entries + 5 v9.1 App Builder Connectivity Engine services).
+     * Comprehensive inventory of all 45 routes and domain engines mapped to Meta Muse v9.3
+     * (20 core v9.0 + 5 v9.1 App Builder + 6 Financial Instruments/Vault + 7 Super Build + 7 Revenue Engine v1.0).
      */
     val canonicalServiceRegistry: List<ServiceRegistryEntry> = listOf(
         ServiceRegistryEntry(
@@ -406,6 +406,209 @@ object MetaMuseBackbone {
             canonicalV9Owner = "AppBuilderConnectivityEngine",
             currentStatus = MuseCapabilityStatus.TESTED,
             evidenceNote = "Static stack, DB schema, API endpoint, dependency/security audit, duplicate detection, health score, and secret-redacted Gemini upgrade plans."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_FIN_INSTRUMENT_FACTORY",
+            name = FinancialInstrumentServiceIds.INSTRUMENT_FACTORY,
+            category = MuseModuleCategory.SKILL_AND_PRODUCT_FACTORIES,
+            targetRoute = "financial_instruments",
+            sourceArtifacts = listOf("FinancialInstrumentModels.kt", "FinancialInstrumentEngine.kt", "FinancialInstrumentsFactoryAndRegistryTabs.kt"),
+            canonicalV9Owner = "FinancialInstrumentsOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "10 instrument families (4 traditional + 6 ANIKA proprietary proposals) for both ANIKA INC and third-party issuers with SHA-256 fingerprint dedupe."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_FIN_INSTRUMENT_REGISTRY",
+            name = FinancialInstrumentServiceIds.INSTRUMENT_REGISTRY,
+            category = MuseModuleCategory.CORPORATE_INTELLIGENCE,
+            targetRoute = "financial_instruments",
+            sourceArtifacts = listOf("FinancialInstrumentEntities.kt", "FinancialInstrumentDaos.kt", "FinancialInstrumentRepository.kt"),
+            canonicalV9Owner = "FinancialInstrumentsOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Room v8 normalized registry (MIGRATION_7_8) with 7-stage lifecycle, endorsement chain, SHA-256 hash-chained audit logs, and signed-in Firestore sync."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_FIN_UNIVERSAL_VAULT",
+            name = FinancialInstrumentServiceIds.UNIVERSAL_VAULT,
+            category = MuseModuleCategory.CORPORATE_INTELLIGENCE,
+            targetRoute = "financial_instruments",
+            sourceArtifacts = listOf("FinancialInstrumentRepository.kt", "FinancialInstrumentsVaultAndAuditTabs.kt"),
+            canonicalV9Owner = "FinancialInstrumentsOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "4 segregated Universal Vaults (Instrument, Collateral, Settlement, Digital Asset) defaulting to $0.00 with double-pledging prevention."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_FIN_BALANCE_ENGINE",
+            name = FinancialInstrumentServiceIds.BALANCE_ENGINE,
+            category = MuseModuleCategory.CORPORATE_INTELLIGENCE,
+            targetRoute = "financial_instruments",
+            sourceArtifacts = listOf("FinancialInstrumentEngine.kt", "FinancialInstrumentsVisualCards.kt"),
+            canonicalV9Owner = "FinancialInstrumentsOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Strict 9-bucket integer-cent accounting isolating withdrawable cash from instrument face value, pledged collateral, and paper IP appraisals.",
+            duplicateClusterId = "CLUSTER_FINANCE"
+        ),
+        ServiceRegistryEntry(
+            id = "REG_FIN_WITHDRAWAL_ENGINE",
+            name = FinancialInstrumentServiceIds.WITHDRAWAL_ENGINE,
+            category = MuseModuleCategory.BASE_L2_AND_LEDGER,
+            targetRoute = "financial_instruments",
+            sourceArtifacts = listOf("FinancialInstrumentEngine.kt", "FinancialInstrumentRepository.kt"),
+            canonicalV9Owner = "FinancialInstrumentsOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "8-gate withdrawal engine with replay nonce, available->pending reservation, human approval gate, rollback on reject, and 0xa9059cbb Base USDC calldata."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_FIN_UCC_COMPLIANCE",
+            name = FinancialInstrumentServiceIds.UCC_COMPLIANCE,
+            category = MuseModuleCategory.AD_GOVERNANCE,
+            targetRoute = "financial_instruments",
+            sourceArtifacts = listOf("FinancialInstrumentEngine.kt", "FinancialInstrumentsViewModel.kt"),
+            canonicalV9Owner = "SentinelGovernanceGate",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Deterministic U.S. UCC Art. 3 (§ 3-104) & Art. 9 collateral classifier explicitly separating blockchain tokens from negotiable legal entitlements."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_SUPER_BUILD_HUB",
+            name = SuperBuildServiceIds.SUPER_BUILD_HUB,
+            category = MuseModuleCategory.COMMAND_CENTER,
+            targetRoute = "super_build_hub",
+            sourceArtifacts = listOf("SuperBuildScreen.kt", "SuperBuildViewModel.kt", "SuperBuildIntelligenceEngine.kt"),
+            canonicalV9Owner = "SuperBuildOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Unified 12-system commercial intelligence hub with inter-app contract JSON preserving separate Anika Nexus & Meta Muse deployments."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_UCC_KNOWLEDGE",
+            name = SuperBuildServiceIds.UCC_KNOWLEDGE,
+            category = MuseModuleCategory.MEMORY_AND_LEARNING,
+            targetRoute = "super_build_hub",
+            sourceArtifacts = listOf("UccKnowledgeCatalog.kt", "SuperBuildLegalAndUccTabs.kt"),
+            canonicalV9Owner = "SuperBuildOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Complete 14-article UCC catalog (1-12 incl. Art. 6 repeal & Art. 12 CERs) with WA RCW Title 62A primary profile + 7 US states."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_LOIS_LEGAL_RESEARCH",
+            name = SuperBuildServiceIds.LOIS_LEGAL_RESEARCH,
+            category = MuseModuleCategory.MEMORY_AND_LEARNING,
+            targetRoute = "super_build_hub",
+            sourceArtifacts = listOf("LegalResearchApiClient.kt", "SuperBuildRepository.kt"),
+            canonicalV9Owner = "SuperBuildOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Keyless HTTPS official legal APIs (Federal Register, eCFR, CourtListener), citation host allowlist & 4-tier authority distinction."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_BUSINESS_ANALYTICS",
+            name = SuperBuildServiceIds.BUSINESS_ANALYTICS,
+            category = MuseModuleCategory.CORPORATE_INTELLIGENCE,
+            targetRoute = "super_build_hub",
+            sourceArtifacts = listOf("SuperBuildIntelligenceEngine.kt", "SuperBuildVisuals.kt"),
+            canonicalV9Owner = "CorporateIntelligenceLedger",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "10-metric integer-cent separated BI dashboard, 6-month cash-flow forecast, and valuation scenarios.",
+            duplicateClusterId = "CLUSTER_FINANCE"
+        ),
+        ServiceRegistryEntry(
+            id = "REG_COLLATERAL_MANAGER",
+            name = SuperBuildServiceIds.COLLATERAL_MANAGER,
+            category = MuseModuleCategory.CORPORATE_INTELLIGENCE,
+            targetRoute = "super_build_hub",
+            sourceArtifacts = listOf("SuperBuildRepository.kt", "SuperBuildEntities.kt"),
+            canonicalV9Owner = "FinancialInstrumentsOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Collateral assignments, UCC-1 prep, lien search records & undisclosed double-pledge prevention."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_EDUCATION_ENGINE",
+            name = SuperBuildServiceIds.EDUCATION_ENGINE,
+            category = MuseModuleCategory.MEMORY_AND_LEARNING,
+            targetRoute = "super_build_hub",
+            sourceArtifacts = listOf("SuperBuildIntelligenceEngine.kt", "SuperBuildBizEduOpsTabs.kt"),
+            canonicalV9Owner = "SuperBuildOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "12-subject commercial curriculum with graded 80%-pass assessments, version tracking & non-licensing notice."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_COMPLIANCE_SENTINEL",
+            name = SuperBuildServiceIds.COMPLIANCE_SENTINEL,
+            category = MuseModuleCategory.AD_GOVERNANCE,
+            targetRoute = "super_build_hub",
+            sourceArtifacts = listOf("SuperBuildIntelligenceEngine.kt", "SuperBuildRepository.kt"),
+            canonicalV9Owner = "SentinelGovernanceGate",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "11-point governance gate with SHA-256 digests and explicit human approval gating for binding/legal/financial ops."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_REVENUE_ENGINE",
+            name = RevenueEngineServiceIds.REVENUE_ENGINE,
+            category = MuseModuleCategory.CORPORATE_INTELLIGENCE,
+            targetRoute = "revenue_engine",
+            sourceArtifacts = listOf("RevenueEngineScreen.kt", "RevenueEngineViewModel.kt", "RevenueEngineCore.kt"),
+            canonicalV9Owner = "RevenueGenerationOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Revenue Generation Engine v1.0 integrating 11-metric KPI dashboard, catalog, CRM, checkout, webhooks & Muse AI."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_PRODUCT_FACTORY",
+            name = RevenueEngineServiceIds.PRODUCT_FACTORY,
+            category = MuseModuleCategory.SKILL_AND_PRODUCT_FACTORIES,
+            targetRoute = "revenue_engine",
+            sourceArtifacts = listOf("RevenueEngineCore.kt", "RevenueCatalogAndPipelineTabs.kt"),
+            canonicalV9Owner = "RevenueGenerationOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Commercial service catalog, pricing & subscription tiers with one-time/monthly/annual billing intervals."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_CUSTOMER_ACQUISITION",
+            name = RevenueEngineServiceIds.CUSTOMER_ACQUISITION,
+            category = MuseModuleCategory.SOCIAL_AND_GROWTH,
+            targetRoute = "revenue_engine",
+            sourceArtifacts = listOf("RevenueEngineRepository.kt", "RevenueCatalogAndPipelineTabs.kt"),
+            canonicalV9Owner = "RevenueGenerationOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Lead capture, 7-stage pipeline, AI customer response drafting, follow-up counter & appointment booking."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_SALES_COMMERCE",
+            name = RevenueEngineServiceIds.SALES_COMMERCE,
+            category = MuseModuleCategory.CORPORATE_INTELLIGENCE,
+            targetRoute = "revenue_engine",
+            sourceArtifacts = listOf("RevenueEngineRepository.kt", "RevenueCheckoutAndMuseTabs.kt"),
+            canonicalV9Owner = "RevenueGenerationOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Customer registration, idempotent checkout linked to finance_invoices, subscription lifecycle & customer service tickets."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_PAYMENT_WEBHOOKS",
+            name = RevenueEngineServiceIds.PAYMENT_WEBHOOKS,
+            category = MuseModuleCategory.AD_GOVERNANCE,
+            targetRoute = "revenue_engine",
+            sourceArtifacts = listOf("RevenueEngineCore.kt", "RevenueEngineRepository.kt", "server.py"),
+            canonicalV9Owner = "SentinelGovernanceGate",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Constant-time HMAC-SHA256 webhook verifier with 300s replay tolerance, event-ID dedupe & SHA-256 digital receipts (TEST_MODE default)."
+        ),
+        ServiceRegistryEntry(
+            id = "REG_REVENUE_LEDGER",
+            name = RevenueEngineServiceIds.REVENUE_LEDGER,
+            category = MuseModuleCategory.CORPORATE_INTELLIGENCE,
+            targetRoute = "revenue_engine",
+            sourceArtifacts = listOf("RevenueEngineRepository.kt", "RevenueEngineEntities.kt"),
+            canonicalV9Owner = "CorporateIntelligenceLedger",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "Strict TEST_MODE vs LIVE_VERIFIED vault isolation; credits SETTLEMENT_VAULT net proceeds & reverses human-approved refunds.",
+            duplicateClusterId = "CLUSTER_FINANCE"
+        ),
+        ServiceRegistryEntry(
+            id = "REG_AI_BUSINESS_AUTOMATION",
+            name = RevenueEngineServiceIds.AI_BUSINESS_AUTOMATION,
+            category = MuseModuleCategory.SKILL_AND_PRODUCT_FACTORIES,
+            targetRoute = "revenue_engine",
+            sourceArtifacts = listOf("public/anika-ai-automation/index.html", "RevenueEngineCore.kt"),
+            canonicalV9Owner = "RevenueGenerationOrchestrator",
+            currentStatus = MuseCapabilityStatus.TESTED,
+            evidenceNote = "First commercial business targeting HVAC, plumbing, contractors, local service & small businesses with exportable HTML website."
         )
     )
 

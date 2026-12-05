@@ -86,6 +86,7 @@ import com.example.ui.screens.CrossProjectBridgeScreen
 import com.example.ui.screens.DiagnosticsAndDossierScreen
 import com.example.ui.screens.FacebookPostStudioScreen
 import com.example.ui.screens.FinanceDepartmentScreen
+import com.example.ui.screens.FinancialInstrumentsScreen
 import com.example.ui.screens.GarciaSoundsAudioScreen
 import com.example.ui.screens.GoogleBackendToolsScreen
 import com.example.ui.screens.HdVideoToolsScreen
@@ -94,8 +95,10 @@ import com.example.ui.screens.MetaMuseCommandScreen
 import com.example.ui.MetaMuseCommandViewModel
 import com.example.ui.screens.NexusEcosystemScreen
 import com.example.ui.screens.RegistryScreen
+import com.example.ui.screens.RevenueEngineScreen
 import com.example.ui.screens.StudioWorkbenchScreen
 import com.example.ui.screens.SunoCatalogAndVideoScreen
+import com.example.ui.screens.SuperBuildScreen
 import com.example.ui.screens.VerifierAndQrScreen
 import com.example.ui.screens.Web3ToolkitScreen
 
@@ -109,6 +112,9 @@ const val ROUTE_FINANCE_DEPT = "finance_department"
 const val ROUTE_NEXUS_ECOSYSTEM = "nexus_ecosystem"
 const val ROUTE_META_MUSE_V9 = "meta_muse_v9"
 const val ROUTE_APP_BUILDER = "app_builder_command"
+const val ROUTE_FINANCIAL_INSTRUMENTS = "financial_instruments"
+const val ROUTE_SUPER_BUILD = "super_build_hub"
+const val ROUTE_REVENUE_ENGINE = "revenue_engine"
 const val ROUTE_WALLET = "base_wallet"
 const val ROUTE_VERIFIER = "verifier_qr"
 const val ROUTE_DIAGNOSTICS = "diagnostics_dossier"
@@ -511,6 +517,15 @@ fun AnikaApp(
                                 },
                                 onOpenAppBuilder = {
                                     navController.navigate(ROUTE_APP_BUILDER) { launchSingleTop = true }
+                                },
+                                onOpenFinancialInstruments = {
+                                    navController.navigate(ROUTE_FINANCIAL_INSTRUMENTS) { launchSingleTop = true }
+                                },
+                                onOpenSuperBuild = {
+                                    navController.navigate(ROUTE_SUPER_BUILD) { launchSingleTop = true }
+                                },
+                                onOpenRevenueEngine = {
+                                    navController.navigate(ROUTE_REVENUE_ENGINE) { launchSingleTop = true }
                                 }
                             )
                         }
@@ -608,6 +623,15 @@ fun AnikaApp(
                                 },
                                 onOpenAppBuilder = {
                                     navController.navigate(ROUTE_APP_BUILDER) { launchSingleTop = true }
+                                },
+                                onOpenFinancialInstruments = {
+                                    navController.navigate(ROUTE_FINANCIAL_INSTRUMENTS) { launchSingleTop = true }
+                                },
+                                onOpenSuperBuild = {
+                                    navController.navigate(ROUTE_SUPER_BUILD) { launchSingleTop = true }
+                                },
+                                onOpenRevenueEngine = {
+                                    navController.navigate(ROUTE_REVENUE_ENGINE) { launchSingleTop = true }
                                 }
                             )
                         }
@@ -904,6 +928,33 @@ fun AnikaApp(
                             AppBuilderCommandScreen(
                                 viewModel = appBuilderVm,
                                 onNavigateBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable(ROUTE_FINANCIAL_INSTRUMENTS) {
+                            val finVm: FinancialInstrumentsViewModel = viewModel()
+                            FinancialInstrumentsScreen(
+                                viewModel = finVm,
+                                onNavigateBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable(ROUTE_SUPER_BUILD) {
+                            val superVm: SuperBuildViewModel = viewModel()
+                            SuperBuildScreen(
+                                viewModel = superVm,
+                                onNavigateBack = { navController.popBackStack() },
+                                onNavigateToRoute = { route ->
+                                    runCatching { navController.navigate(route) { launchSingleTop = true } }
+                                }
+                            )
+                        }
+                        composable(ROUTE_REVENUE_ENGINE) {
+                            val revVm: RevenueEngineViewModel = viewModel()
+                            RevenueEngineScreen(
+                                viewModel = revVm,
+                                onNavigateBack = { navController.popBackStack() },
+                                onNavigateToRoute = { route ->
+                                    runCatching { navController.navigate(route) { launchSingleTop = true } }
+                                }
                             )
                         }
                     }

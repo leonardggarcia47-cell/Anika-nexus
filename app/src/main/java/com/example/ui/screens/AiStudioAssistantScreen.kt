@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -103,7 +104,10 @@ fun AiStudioAssistantScreen(
     onOpenFinanceDept: () -> Unit = {},
     onOpenNexusEcosystem: () -> Unit = {},
     onOpenMetaMuseV9: () -> Unit = {},
-    onOpenAppBuilder: () -> Unit = {}
+    onOpenAppBuilder: () -> Unit = {},
+    onOpenFinancialInstruments: () -> Unit = {},
+    onOpenSuperBuild: () -> Unit = {},
+    onOpenRevenueEngine: () -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf("Dashboard & Projects", "Gemini Studio", "Services & Acceptance", "Settings & Security")
@@ -160,7 +164,10 @@ fun AiStudioAssistantScreen(
                 onOpenFinanceDept = onOpenFinanceDept,
                 onOpenNexusEcosystem = onOpenNexusEcosystem,
                 onOpenMetaMuseV9 = onOpenMetaMuseV9,
-                onOpenAppBuilder = onOpenAppBuilder
+                onOpenAppBuilder = onOpenAppBuilder,
+                onOpenFinancialInstruments = onOpenFinancialInstruments,
+                onOpenSuperBuild = onOpenSuperBuild,
+                onOpenRevenueEngine = onOpenRevenueEngine
             )
             1 -> GeminiStudioChatTab(
                 aiStudioState = aiStudioState,
@@ -202,7 +209,10 @@ private fun DashboardAndProjectsTab(
     onOpenFinanceDept: () -> Unit,
     onOpenNexusEcosystem: () -> Unit,
     onOpenMetaMuseV9: () -> Unit = {},
-    onOpenAppBuilder: () -> Unit = {}
+    onOpenAppBuilder: () -> Unit = {},
+    onOpenFinancialInstruments: () -> Unit = {},
+    onOpenSuperBuild: () -> Unit = {},
+    onOpenRevenueEngine: () -> Unit = {}
 ) {
     val hw = AiStudioEngine.hardwareProfile
     var projectName by rememberSaveable { mutableStateOf("") }
@@ -391,6 +401,42 @@ private fun DashboardAndProjectsTab(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("App Builder v9.1")
+                    }
+                    OutlinedButton(
+                        onClick = onOpenFinancialInstruments,
+                        modifier = Modifier.testTag("btn_dash_open_fin_instruments")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AccountBalance,
+                            contentDescription = "Open Financial Instruments and Universal Vault Engine",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Instruments & Vaults")
+                    }
+                    OutlinedButton(
+                        onClick = onOpenSuperBuild,
+                        modifier = Modifier.testTag("btn_dash_open_super_build")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AccountTree,
+                            contentDescription = "Open ANIKA Meta Muse Super Build Hub",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Super Build")
+                    }
+                    Button(
+                        onClick = onOpenRevenueEngine,
+                        modifier = Modifier.testTag("btn_dash_open_revenue_engine")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AccountBalance,
+                            contentDescription = "Open ANIKA Revenue Engine v1.0",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Revenue Engine")
                     }
                 }
             }

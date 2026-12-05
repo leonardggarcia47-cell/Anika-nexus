@@ -718,6 +718,44 @@ class StandardMcpJsonRpcAdapter(
         }
     }
 
+    /**
+     * Invokes a discovered MCP tool via JSON-RPC 2.0 `tools/call` and returns a secret-redacted payload.
+     */
+    suspend fun callTool(
+        endpointUrl: String,
+        bearerToken: String,
+        toolName: String,
+        argumentsJson: String = "{}"
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val validUrl = AppBuilderSecurityGuard.validateHttpsUrl(endpointUrl)
+        if (validUrl.isFailure) return@withContext Result.failure(validUrl.exceptionOrNull()!!)
+        if (bearerToken.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Bearer token is required for $serviceId."))
+        }
+        val cleanTool = toolName.trim()
+        if (cleanTool.isBlank() || !Regex("^[A-Za-z0-9._:/-]+$").matches(cleanTool)) {
+            return@withContext Result.failure(IllegalArgumentException("Invalid MCP tool name."))
+        }
+        val url = validUrl.getOrThrow()
+        runCatching {
+            val argsObj = runCatching { JSONObject(argumentsJson.ifBlank { "{}" }) }
+                .getOrElse { JSONObject() }
+            val callBody = JSONObject().apply {
+                put("jsonrpc", "2.0")
+                put("id", 3)
+                put("method", "tools/call")
+                put("params", JSONObject().apply {
+                    put("name", cleanTool)
+                    put("arguments", argsObj)
+                })
+            }.toString()
+            val respJson = postJsonRpc(url, bearerToken, callBody)
+            val resultObj = respJson.optJSONObject("result")
+            val formatted = resultObj?.toString(2) ?: respJson.toString(2)
+            AppBuilderSecurityGuard.redactSecrets(formatted).take(16_000)
+        }
+    }
+
     private fun postJsonRpc(url: String, bearerToken: String, payload: String): JSONObject {
         val req = Request.Builder()
             .url(url)
@@ -757,6 +795,13 @@ class LovablePlatformAdapter(
     suspend fun verifyMcpConnection(endpointUrl: String, token: String): Result<McpHandshakeResult> =
         mcp.handshakeAndListTools(endpointUrl, token)
 
+    suspend fun invokeMcpTool(
+        endpointUrl: String,
+        token: String,
+        toolName: String,
+        argumentsJson: String = "{}"
+    ): Result<String> = mcp.callTool(endpointUrl, token, toolName, argumentsJson)
+
     suspend fun discoverViaGitHubSync(githubToken: String?, publicOwner: String?): Result<List<DiscoveredExternalRepo>> =
         github.discoverRepositories(githubToken, publicOwner).map { repos ->
             repos.filter {
@@ -776,6 +821,13 @@ class ReplitPlatformAdapter(
 ) {
     suspend fun verifyOfficialMcpIfConfigured(endpointUrl: String, token: String): Result<McpHandshakeResult> =
         mcp.handshakeAndListTools(endpointUrl, token)
+
+    suspend fun invokeOfficialMcpTool(
+        endpointUrl: String,
+        token: String,
+        toolName: String,
+        argumentsJson: String = "{}"
+    ): Result<String> = mcp.callTool(endpointUrl, token, toolName, argumentsJson)
 
     suspend fun discoverViaGitHubWorkflow(githubToken: String?, publicOwner: String?): Result<List<DiscoveredExternalRepo>> =
         github.discoverRepositories(githubToken, publicOwner).map { repos ->

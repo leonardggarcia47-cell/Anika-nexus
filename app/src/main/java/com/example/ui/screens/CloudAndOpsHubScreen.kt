@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cloud
@@ -89,7 +90,10 @@ fun CloudAndOpsHubScreen(
     onOpenFinanceDept: () -> Unit = {},
     onOpenNexusEcosystem: () -> Unit = {},
     onOpenMetaMuseV9: () -> Unit = {},
-    onOpenAppBuilder: () -> Unit = {}
+    onOpenAppBuilder: () -> Unit = {},
+    onOpenFinancialInstruments: () -> Unit = {},
+    onOpenSuperBuild: () -> Unit = {},
+    onOpenRevenueEngine: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -366,6 +370,42 @@ fun CloudAndOpsHubScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("App Builder Command Center (Lovable · Replit · GitHub)")
+                    }
+                    OutlinedButton(
+                        onClick = onOpenFinancialInstruments,
+                        modifier = Modifier.fillMaxWidth().testTag("btn_hub_fin_instruments")
+                    ) {
+                        Icon(
+                            Icons.Filled.AccountBalance,
+                            contentDescription = "Open Financial Instruments and Universal Vault Engine",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Financial Instruments & Universal Vault Engine")
+                    }
+                    OutlinedButton(
+                        onClick = onOpenSuperBuild,
+                        modifier = Modifier.fillMaxWidth().testTag("btn_hub_super_build")
+                    ) {
+                        Icon(
+                            Icons.Filled.AccountTree,
+                            contentDescription = "Open ANIKA Meta Muse Super Build Hub",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("ANIKA / Meta Muse Super Build Hub (UCC · LOIS · BI)")
+                    }
+                    Button(
+                        onClick = onOpenRevenueEngine,
+                        modifier = Modifier.fillMaxWidth().testTag("btn_hub_revenue_engine")
+                    ) {
+                        Icon(
+                            Icons.Filled.AccountBalance,
+                            contentDescription = "Open Revenue Generation Engine v1.0",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Revenue Engine v1.0 · ANIKA AI Business Automation")
                     }
                 }
             }

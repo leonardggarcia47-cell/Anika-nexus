@@ -424,4 +424,47 @@ class AppBuilderConnectivityTest {
         helper.close()
         context.deleteDatabase(dbName)
     }
+
+    @Test
+    fun replitConnectorSpecificationCoversFiveLayerArchitectureWithoutExternalVendors() {
+        val replitStatus = ConnectorStatusSnapshot(
+            serviceId = "replit.platform.adapter",
+            platformName = "Replit",
+            authState = ConnectorAuthState.REPO_WORKFLOW_ONLY,
+            connectionMode = "GitHub/GitLab Repo Workflow",
+            honestStatusNote = "Uses official Git APIs only.",
+            capabilitySummary = "Discover, inspect, probe"
+        )
+        val githubStatus = ConnectorStatusSnapshot(
+            serviceId = "github.sync.adapter",
+            platformName = "GitHub",
+            authState = ConnectorAuthState.DISCONNECTED,
+            connectionMode = "GitHub REST API v3",
+            honestStatusNote = "Not connected",
+            capabilitySummary = "Sync"
+        )
+        val spec = AppIntelligenceEngine.buildReplitConnectorSpecification(
+            replitStatus = replitStatus,
+            githubStatus = githubStatus,
+            replitApps = emptyList()
+        )
+        assertTrue(spec.contains("replit.platform.adapter"))
+        assertTrue(spec.contains("REPO_WORKFLOW_ONLY"))
+        assertTrue(spec.contains("**Lovable**"))
+        assertTrue(spec.contains("**Replit**"))
+        assertTrue(spec.contains("**GitHub**"))
+        assertTrue(spec.contains("**Meta Muse**"))
+        assertTrue(spec.contains("**ANIKA NEXUS**"))
+        assertTrue(spec.contains("RP-1") && spec.contains("RP-5"))
+        assertFalse(spec.contains("azumo", ignoreCase = true))
+    }
+
+    @Test
+    fun mcpCallToolRejectsNonHttpsPrivateHostsAndInvalidToolNames() = runBlocking {
+        val adapter = com.example.network.StandardMcpJsonRpcAdapter("lovable.platform.adapter")
+        assertTrue(adapter.callTool("http://example.com/mcp", "tok", "list_projects").isFailure)
+        assertTrue(adapter.callTool("https://127.0.0.1/mcp", "tok", "list_projects").isFailure)
+        assertTrue(adapter.callTool("https://example.com/mcp", "tok", "bad tool name; rm").isFailure)
+        assertTrue(adapter.callTool("https://example.com/mcp", "", "list_projects").isFailure)
+    }
 }

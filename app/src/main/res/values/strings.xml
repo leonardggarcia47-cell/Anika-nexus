@@ -71,4 +71,10 @@
     <string name="app_builder_subtitle">Meta Muse v9.1 · Lovable · Replit · GitHub · GitLab Connectivity Engine</string>
     <string name="app_builder_cd">Open Anika App Builder Command Center</string>
     <string name="app_builder_back_cd">Back from App Builder Command Center</string>
+    <string name="financial_instruments_title">ANIKA FINANCIAL INSTRUMENTS</string>
+    <string name="financial_instruments_cd">Open ANIKA Financial Instruments and Universal Vault Engine</string>
+    <string name="super_build_title">ANIKA SUPER BUILD</string>
+    <string name="super_build_cd">Open ANIKA Meta Muse Super Build Hub</string>
+    <string name="revenue_engine_title">REVENUE ENGINE v1.0</string>
+    <string name="revenue_engine_cd">Open ANIKA Revenue Generation Engine and AI Business Automation</string>
 </resources>

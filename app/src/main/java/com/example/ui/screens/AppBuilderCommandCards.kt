@@ -16,16 +16,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -194,6 +199,55 @@ fun HealthRadialGauge(
 }
 
 @Composable
+fun AnikaFiveLayerArchitectureCard(
+    lovableState: ConnectorAuthState,
+    replitState: ConnectorAuthState,
+    githubState: ConnectorAuthState,
+    registeredAppCount: Int,
+    modifier: Modifier = Modifier
+) {
+    val layers = listOf(
+        Triple("1. Lovable", "Existing project discovery & management", lovableState.label to authStateToTone(lovableState)),
+        Triple("2. Replit", "Application development & deployment connector", replitState.label to authStateToTone(replitState)),
+        Triple("3. GitHub", "Shared source-code synchronization", githubState.label to authStateToTone(githubState)),
+        Triple("4. Meta Muse", "Central development intelligence & orchestration", "ACTIVE" to StatusTone.VOLT),
+        Triple("5. ANIKA NEXUS", "Unified application registry ($registeredAppCount apps)", "ROOM v7" to StatusTone.SUCCESS)
+    )
+    TerminalCard(modifier = modifier.testTag("card_anika_five_layer_architecture")) {
+        Text(
+            text = "ANIKA INC 5-LAYER INTEGRATION ARCHITECTURE",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = ElectricVolt,
+            fontFamily = FontFamily.Monospace
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        layers.forEach { (layer, role, badge) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 3.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(layer, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(role, style = MaterialTheme.typography.labelSmall, color = Color(0xFF9CA3AF))
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                StatusPill(label = badge.first, tone = badge.second)
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Strict vendor boundary: external sponsored listings and third-party agencies are excluded from ANIKA integrations.",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFF6B7280)
+        )
+    }
+}
+
+@Composable
 fun PlatformConnectorCard(
     snapshot: ConnectorStatusSnapshot,
     showEndpointField: Boolean,
@@ -204,7 +258,10 @@ fun PlatformConnectorCard(
     onConnect: (endpoint: String, token: String) -> Unit,
     onDisconnect: () -> Unit,
     secondaryActionLabel: String? = null,
-    onSecondaryAction: (() -> Unit)? = null
+    onSecondaryAction: (() -> Unit)? = null,
+    tertiaryActionLabel: String? = null,
+    onTertiaryAction: (() -> Unit)? = null,
+    onInvokeMcpTool: ((String) -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     var endpointInput by remember(snapshot.endpointUrl) { mutableStateOf(snapshot.endpointUrl) }
@@ -279,13 +336,36 @@ fun PlatformConnectorCard(
             )
         }
         if (snapshot.availableMcpTools.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "MCP Tools (${snapshot.availableMcpTools.size}): ${snapshot.availableMcpTools.take(6).joinToString(", ")}",
+                text = if (onInvokeMcpTool != null) {
+                    "MCP Tools (${snapshot.availableMcpTools.size}) — tap to run (redacted):"
+                } else {
+                    "MCP Tools (${snapshot.availableMcpTools.size}): ${snapshot.availableMcpTools.take(6).joinToString(", ")}"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = ConfirmedEmerald,
                 fontFamily = FontFamily.Monospace
             )
+            if (onInvokeMcpTool != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(snapshot.availableMcpTools.take(12)) { toolName ->
+                        AssistChip(
+                            onClick = { onInvokeMcpTool(toolName) },
+                            label = { Text(toolName, fontFamily = FontFamily.Monospace, fontSize = 11.sp) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.PlayArrow,
+                                    contentDescription = "Run $toolName",
+                                    tint = ConfirmedEmerald,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        )
+                    }
+                }
+            }
         }
         if (!snapshot.lastError.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(4.dp))
@@ -361,6 +441,19 @@ fun PlatformConnectorCard(
                         Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(secondaryActionLabel)
+                    }
+                }
+                if (tertiaryActionLabel != null && onTertiaryAction != null) {
+                    OutlinedButton(
+                        onClick = onTertiaryAction,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_tertiary_$testTagPrefix")
+                    ) {
+                        Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(tertiaryActionLabel)
                     }
                 }
             }

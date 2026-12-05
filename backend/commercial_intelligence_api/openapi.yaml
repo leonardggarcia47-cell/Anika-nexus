@@ -1,0 +1,92 @@
+openapi: 3.1.0
+info:
+  title: ANIKA INC — Meta Muse Commercial Intelligence API
+  version: 1.0.0
+  description: >
+    Shared authenticated REST service contract linking separate deployable Anika Nexus
+    and Meta Muse applications without duplicate ledgers or conflicting state.
+    All monetary values are integer cents (int64). No live bank ACH rail is implied.
+servers:
+  - url: https://api.anika-nexus.internal/api/v1
+    description: Reference Cloud Run deployment endpoint (replace on deploy)
+security:
+  - FirebaseBearerAuth: []
+components:
+  securitySchemes:
+    FirebaseBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Verified Firebase Auth Google ID token + X-Firebase-AppCheck header
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+    CitationVerifyRequest:
+      type: object
+      required: [citationText, sourceUrl]
+      properties:
+        citationText: { type: string, minLength: 2, maxLength: 160 }
+        sourceUrl: { type: string, format: uri }
+    WithdrawalPreflightRequest:
+      type: object
+      required: [operatorIdentity, sourceVaultType, destinationType, amountCents, idempotencyKey]
+      properties:
+        operatorIdentity: { type: string, minLength: 3 }
+        sourceVaultType: { type: string, enum: [SETTLEMENT_VAULT, DIGITAL_ASSET_VAULT, INSTRUMENT_VAULT, COLLATERAL_VAULT] }
+        destinationType: { type: string }
+        destinationAddress: { type: string }
+        amountCents: { type: integer, format: int64, minimum: 1, maximum: 25000000 }
+        idempotencyKey: { type: string, minLength: 8 }
+paths:
+  /health:
+    get:
+      summary: Service liveness and version probe
+      security: []
+      responses:
+        '200': { description: OK }
+  /services:
+    get:
+      summary: Canonical 38-service registry snapshot
+      responses:
+        '200': { description: Service list }
+        '401': { description: Unauthorized }
+  /ucc/articles:
+    get:
+      summary: Retrieve UCC Articles 1–12 and state enactment matrix
+      responses:
+        '200': { description: Articles catalog }
+  /legal/citations/verify:
+    post:
+      summary: Verify HTTPS authoritative legal host & assign 4-tier authority label
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CitationVerifyRequest' }
+      responses:
+        '200': { description: Verification verdict }
+  /bi/snapshot:
+    get:
+      summary: 10-metric separated Business Intelligence snapshot (integer cents)
+      responses:
+        '200': { description: Snapshot returned }
+  /vaults/withdrawals/preflight:
+    post:
+      summary: Run 8-gate withdrawal simulation (never auto-confirms external payouts)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WithdrawalPreflightRequest' }
+      responses:
+        '200': { description: Preflight result }
+        '403': { description: Forbidden / insufficient role }
+  /sentinel/evaluate:
+    post:
+      summary: Run 11-point Compliance Sentinel verification gate
+      responses:
+        '200': { description: Sentinel verdict with SHA-256 digest }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
@@ -176,18 +177,19 @@ fun MetaMuseCommandScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 Text(
-                    text = "Live Baseline: com.aistudio.anikanexus.osckyd · Room v5->v7 Non-Destructive · Motorola moto g (2025)",
+                    text = "Live Baseline: com.aistudio.anikanexus.osckyd · Room v5->v10 Non-Destructive · Motorola moto g (2025)",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF9CA3AF),
                     fontFamily = FontFamily.Monospace
                 )
             }
 
-            // Quick-launch to Meta Muse v9.1 App Builder Command Center
-            Box(
+            // Quick-launch to App Builder & Financial Instruments Command Centers
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Button(
                     onClick = { onNavigateToRoute("app_builder_command") },
@@ -206,6 +208,60 @@ fun MetaMuseCommandScreen(
                     Text(
                         text = "Open App Builder Command Center (Lovable · Replit · GitHub)",
                         color = Color.Black,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onNavigateToRoute("financial_instruments") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("btn_muse_open_fin_instruments")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AccountBalance,
+                        contentDescription = "Open Financial Instruments and Universal Vault Engine",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Financial Instruments & Universal Vault Engine",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onNavigateToRoute("super_build_hub") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("btn_muse_open_super_build")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AccountTree,
+                        contentDescription = "Open ANIKA Meta Muse Super Build Hub",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "ANIKA / Meta Muse Super Build (UCC · LOIS · BI)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+                Button(
+                    onClick = { onNavigateToRoute("revenue_engine") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("btn_muse_open_revenue_engine")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AccountBalance,
+                        contentDescription = "Open Revenue Generation Engine v1.0",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Revenue Engine v1.0 · ANIKA AI Business Automation",
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp
                     )

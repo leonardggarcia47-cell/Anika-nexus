@@ -645,6 +645,60 @@ object AppIntelligenceEngine {
             .filter { it.length >= 2 && it !in setOf("app", "the", "and", "web", "project", "v1", "v2") }
             .toSet()
 
+    /**
+     * Generates the canonical, secret-free Replit Connector Specification (`replit.platform.adapter`)
+     * locked to the 5-layer ANIKA INC integration architecture.
+     */
+    fun buildReplitConnectorSpecification(
+        replitStatus: ConnectorStatusSnapshot,
+        githubStatus: ConnectorStatusSnapshot,
+        replitApps: List<ExternalAppRegistryEntity>
+    ): String = buildString {
+        appendLine("# REPLIT CONNECTOR SPECIFICATION — `replit.platform.adapter`")
+        appendLine("System: ANIKA INC · Meta Muse v9.1 · Package `${MetaMuseBackbone.PLATFORM_PACKAGE_ACTUAL}`")
+        appendLine("Default Mode: `REPO_WORKFLOW_ONLY` (zero undocumented Replit endpoints)")
+        appendLine()
+        appendLine("## 1. Canonical 5-Layer ANIKA INC Architecture")
+        appendLine("- **Lovable** (`lovable.platform.adapter`): Existing project discovery and management.")
+        appendLine("- **Replit** (`replit.platform.adapter`): Application development and deployment connector.")
+        appendLine("- **GitHub** (`github.sync.adapter`): Shared source-code synchronization (with optional GitLab fallback).")
+        appendLine("- **Meta Muse** (`anika.application.intelligence` + `anika.app.builder.bridge`): Central development intelligence and orchestration.")
+        appendLine("- **ANIKA NEXUS** (`anika.external.app.registry`): Unified 19-field application registry (Room v7).")
+        appendLine("- *Boundary rule:* Third-party advertisements, sponsored listings, and external consulting vendors are completely separate and have zero integration hooks.")
+        appendLine()
+        appendLine("## 2. Live Connector Snapshot")
+        appendLine("- Replit Adapter State: `${replitStatus.authState.label}`")
+        appendLine("- GitHub Sync State: `${githubStatus.authState.label}`")
+        appendLine("- Registered Replit / Hybrid Apps: `${replitApps.size}`")
+        appendLine("- MCP Tools Listed: `${if (replitStatus.availableMcpTools.isEmpty()) "None (optional official MCP not configured)" else replitStatus.availableMcpTools.joinToString(", ")}`")
+        appendLine()
+        appendLine("## 3. Supported Integration Channels")
+        appendLine("1. **Primary — GitHub/GitLab Repository Workflow:**")
+        appendLine("   - Authenticate with a least-privilege GitHub fine-grained PAT or OAuth token (stored in AES-256-GCM Android Keystore).")
+        appendLine("   - Detect Replit-origin repos via `.replit`, `replit.nix`, `@replit/*` dependencies, and `*.replit.app` deployment URLs.")
+        appendLine("   - Parse `.replit` keys: `run`, `entrypoint`, `modules`, `[deployment]`, `deploymentTarget`, `build`, `publicDir`, and `[[ports]]`.")
+        appendLine("2. **Deployment Verification — Live HTTPS Probe:**")
+        appendLine("   - Executes HTTPS-only `HEAD`/`GET` reachability & latency checks against public `*.replit.app` or custom production domains.")
+        appendLine("   - Blocks loopback, private RFC-1918, link-local/metadata IPs, and URLs containing embedded credentials.")
+        appendLine("3. **Optional — Official User-Supplied MCP Endpoint (JSON-RPC 2.0):**")
+        appendLine("   - Handshake: `initialize` (protocol `2024-11-05`) -> `tools/list` -> on-demand `tools/call`.")
+        appendLine("   - All responses are automatically secret-redacted and capped before display or logging.")
+        appendLine("   - Never guesses or calls private/undocumented Replit web endpoints.")
+        appendLine()
+        appendLine("## 4. Cross-Platform Sync & Safety Rules")
+        appendLine("- **Original Source of Truth Preserved:** Direct writes to `main`, `master`, `production`, `prod`, or `release` are blocked.")
+        appendLine("- **Isolated Development Branches:** All automated updates target `muse/v91-<slug>-<date>` branches for human PR review.")
+        appendLine("- **Human Approval Gate (`external_app_approvals`):** Required before production deployment, destructive deletions, credential rotation, or financial changes.")
+        appendLine("- **Tamper-Evident Audit Chain (`external_app_sync_logs`):** Every discovery, probe, branch action, and approval writes a SHA-256 chained log entry mirrored to app-private audit storage.")
+        appendLine()
+        appendLine("## 5. Independent Acceptance Matrix (Replit)")
+        appendLine("- `RP-1`: Authenticate via supported connection (GitHub/GitLab or verified official MCP).")
+        appendLine("- `RP-2`: Discover accessible Replit projects (`.replit`, `replit.nix`, `replit.app`).")
+        appendLine("- `RP-3`: Verify repository access using official Git APIs only.")
+        appendLine("- `RP-4`: Inspect imported source and `.replit` runtime/deployment configuration (redacted).")
+        appendLine("- `RP-5`: Verify live deployment URL visibility & response latency over HTTPS.")
+    }
+
     private fun jaccardOverlap(a: Set<String>, b: Set<String>): Double {
         if (a.isEmpty() || b.isEmpty()) return 0.0
         val inter = a.intersect(b).size.toDouble()

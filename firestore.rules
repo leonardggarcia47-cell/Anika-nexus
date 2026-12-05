@@ -92,6 +92,60 @@ service cloud.firestore {
              (!('severity' in data) || data.severity == null || data.severity in ['INFO', 'WARN', 'ERROR']);
     }
 
+    function isValidFinancialInstrument(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.instrumentId is string && data.instrumentId.size() > 0 && data.instrumentId.size() <= 64 &&
+             data.marketDivision in ['ANIKA_PROPRIETARY', 'THIRD_PARTY_EXTERNAL'] &&
+             data.instrumentFamily is string && data.instrumentFamily.size() <= 64 &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 180 &&
+             data.lifecycleState is string && data.lifecycleState.size() <= 40 &&
+             data.legalClassification is string && data.legalClassification.size() <= 64 &&
+             data.principalCents is int && data.principalCents > 0 &&
+             data.paidPrincipalCents is int && data.paidPrincipalCents >= 0 &&
+             data.interestRateBps is int && data.interestRateBps >= 0 && data.interestRateBps <= 50000 &&
+             data.currency is string && data.currency.size() <= 12 &&
+             data.issuerName is string && data.issuerName.size() > 0 && data.issuerName.size() <= 120 &&
+             data.payeeName is string && data.payeeName.size() > 0 && data.payeeName.size() <= 120 &&
+             data.currentHolderName is string && data.currentHolderName.size() > 0 && data.currentHolderName.size() <= 120 &&
+             data.documentHash is string && data.documentHash.size() <= 128 &&
+             data.isCollateralPledged is bool &&
+             (!('baseTxHash' in data) || data.baseTxHash == null || (data.baseTxHash is string && data.baseTxHash.size() <= 128)) &&
+             (!('updatedAt' in data) || data.updatedAt == null || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    function isValidVaultLedgerEntry(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.vaultType in ['INSTRUMENT_VAULT', 'COLLATERAL_VAULT', 'SETTLEMENT_VAULT', 'DIGITAL_ASSET_VAULT'] &&
+             data.balanceBucket in ['AVAILABLE', 'PENDING', 'RESTRICTED', 'LOCKED_COLLATERAL'] &&
+             data.deltaCents is int &&
+             data.resultingBalanceCents is int && data.resultingBalanceCents >= 0 &&
+             data.auditDigest is string && data.auditDigest.size() == 64 &&
+             data.memo is string && data.memo.size() <= 400;
+    }
+
+    function isValidSuperBuildRecord(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.recordId is string && data.recordId.size() > 0 && data.recordId.size() <= 64 &&
+             data.recordType in ['LEGAL_CASE', 'KNOWLEDGE_DOC', 'COLLATERAL_ASSIGNMENT', 'SENTINEL_CHECK'] &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+             data.authorityTier in ['VERIFIED_LEGAL_AUTHORITY', 'AI_INTERPRETATION', 'UNVERIFIED_INFORMATION', 'REQUIRES_ATTORNEY_REVIEW'] &&
+             data.citation is string && data.citation.size() <= 160 &&
+             data.sourceUrl is string && data.sourceUrl.size() <= 400 &&
+             data.digest is string && data.digest.size() == 64;
+    }
+
+    function isValidRevenueRecord(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.recordId is string && data.recordId.size() > 0 && data.recordId.size() <= 64 &&
+             data.receiptNumber is string && data.receiptNumber.size() > 0 && data.receiptNumber.size() <= 64 &&
+             data.paymentMode in ['TEST_MODE', 'LIVE_VERIFIED'] &&
+             data.grossAmountCents is int && data.grossAmountCents > 0 &&
+             data.processingFeeCents is int && data.processingFeeCents >= 0 &&
+             data.netAmountCents is int && data.netAmountCents >= 0 &&
+             data.status in ['CAPTURED_TEST', 'CAPTURED_LIVE', 'PARTIALLY_REFUNDED', 'REFUNDED', 'FAILED'] &&
+             data.receiptDigestSha256 is string && data.receiptDigestSha256.size() == 64;
+    }
+
     // User Profile Document
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
@@ -191,6 +245,75 @@ service cloud.firestore {
                          incoming().createdAt <= request.time &&
                          isValidAuditLog(incoming());
         allow update: if false;
+        allow delete: if false;
+      }
+
+      // User-Owned Financial Instruments Registry (ANIKA + Third-Party)
+      match /financial_instruments/{instrumentId} {
+        allow get: if isOwner(userId) && isValidId(instrumentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(instrumentId) &&
+                         incoming().userId == userId &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         isValidFinancialInstrument(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(instrumentId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().instrumentId == existing().instrumentId &&
+                         isValidFinancialInstrument(incoming());
+        allow delete: if false; // Financial instrument records are retired via CANCELLED/DISCHARGED
+      }
+
+      // Immutable Per-User Vault Ledger Entries
+      match /vault_ledger_entries/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         incoming().userId == userId &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         isValidVaultLedgerEntry(incoming());
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // User-Owned Super Build Legal & Intelligence Records
+      match /super_build_records/{recordId} {
+        allow get: if isOwner(userId) && isValidId(recordId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(recordId) &&
+                         incoming().userId == userId &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         isValidSuperBuildRecord(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(recordId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().recordId == existing().recordId &&
+                         isValidSuperBuildRecord(incoming());
+        allow delete: if false;
+      }
+
+      // Immutable Per-User Verified Payment Receipt Records (TEST_MODE & LIVE_VERIFIED tagged)
+      match /revenue_records/{recordId} {
+        allow get: if isOwner(userId) && isValidId(recordId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(recordId) &&
+                         incoming().userId == userId &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         isValidRevenueRecord(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(recordId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().recordId == existing().recordId &&
+                         incoming().receiptDigestSha256 == existing().receiptDigestSha256 &&
+                         isValidRevenueRecord(incoming());
         allow delete: if false;
       }
     }
