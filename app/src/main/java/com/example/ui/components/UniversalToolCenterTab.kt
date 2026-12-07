@@ -85,7 +85,9 @@ fun UniversalToolCenterTab(
         "RAG Knowledge",
         "TS SDK & Code",
         "Coordinator & ERC",
-        "Power Tools"
+        "Power Tools",
+        "Power Tools 2.0",
+        "Power Tools 3.0"
     )
 
     LazyColumn(
@@ -187,6 +189,8 @@ fun UniversalToolCenterTab(
                 )
             }
             7 -> item { PowerToolsWorkbenchSection() }
+            8 -> item { PowerTools2WorkbenchSection() }
+            9 -> item { PowerTools3WorkbenchSection() }
         }
     }
 }

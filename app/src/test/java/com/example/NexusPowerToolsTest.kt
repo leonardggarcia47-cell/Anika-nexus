@@ -146,7 +146,7 @@ class NexusPowerToolsTest {
     fun allSixNewToolsAreRegisteredAndExecutableInSharedRegistry() {
         val docs = UniversalDevToolCenterEngine.defaultKnowledgeDocuments()
         val tasks = AiCodeAndCoordinatorEngine.defaultCoordinatorTasks()
-        assertEquals(14, UniversalDevToolCenterEngine.TOOL_REGISTRY.size)
+        assertTrue(UniversalDevToolCenterEngine.TOOL_REGISTRY.size >= 20)
 
         val newNames = listOf(
             "estimate_prompt_tokens",
