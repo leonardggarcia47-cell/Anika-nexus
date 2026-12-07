@@ -27,9 +27,12 @@ import com.example.domain.BaseExecuteLedgerEntry
 import com.example.domain.BaseExecuteToLedgerHandler
 import com.example.domain.BaseNetworkEnvironment
 import com.example.domain.BatchAddressAuditItem
+import com.example.domain.BulkCatalogImportResult
 import com.example.domain.BytecodeAnalysisReport
+import com.example.domain.DoubleEntryJournalPlan
 import com.example.domain.Erc20InspectionSnapshot
 import com.example.domain.FounderSovereignPresets
+import com.example.domain.SunoCatalogBulkImporter
 import com.example.domain.TxHashValidator
 import com.example.network.BaseMainnetRpcClient
 import com.example.network.ContractInspectionResult
@@ -809,5 +812,90 @@ class AnikaRepository(
             detail = "$cleanDept [$cleanQuarter] allocated $${String.format(java.util.Locale.US, "%.2f", allocatedUsd)}"
         )
         return Result.success(id)
+    }
+
+    suspend fun syncPublicSunoCatalogToRegistry(
+        defaultValuationUsd: Double = SunoCatalogBulkImporter.DEFAULT_TRACK_VALUATION_USD,
+        ownerWallet: String = AnikaConstants.FOUNDER_WALLET_ADDRESS
+    ): BulkCatalogImportResult {
+        val existing = assetDao.getAllOnce()
+        val batch = SunoCatalogBulkImporter.preparePublicSunoBatch(
+            existingAssets = existing,
+            defaultValuationUsd = defaultValuationUsd,
+            ownerWallet = ownerWallet
+        )
+        if (batch.importedEntities.isNotEmpty()) {
+            batch.importedEntities.chunked(250).forEach { chunk ->
+                assetDao.insertAll(chunk)
+            }
+            logAuditEvent(
+                category = "CATALOG",
+                action = "SYNC_PUBLIC_SUNO_CATALOG",
+                detail = "Imported ${batch.importedEntities.size} public Suno tracks (${batch.skippedDuplicateCount} duplicates skipped)"
+            )
+        }
+        return batch
+    }
+
+    suspend fun bulkImportSunoCatalogFromText(
+        rawPayload: String,
+        defaultValuationUsd: Double = SunoCatalogBulkImporter.DEFAULT_TRACK_VALUATION_USD,
+        ownerWallet: String = AnikaConstants.FOUNDER_WALLET_ADDRESS
+    ): BulkCatalogImportResult {
+        val existing = assetDao.getAllOnce()
+        val batch = SunoCatalogBulkImporter.parseAndPrepareBatch(
+            rawPayload = rawPayload,
+            existingAssets = existing,
+            defaultValuationUsd = defaultValuationUsd,
+            ownerWallet = ownerWallet
+        )
+        if (batch.importedEntities.isNotEmpty()) {
+            batch.importedEntities.chunked(250).forEach { chunk ->
+                assetDao.insertAll(chunk)
+            }
+            logAuditEvent(
+                category = "CATALOG",
+                action = "BULK_IMPORT_${batch.formatDetected}",
+                detail = "Imported ${batch.importedEntities.size} tracks (${batch.skippedDuplicateCount} duplicates, ${batch.skippedInvalidCount} invalid skipped)"
+            )
+        }
+        return batch
+    }
+
+    suspend fun postDoubleEntryJournal(plan: DoubleEntryJournalPlan): Result<Int> {
+        if (plan.legs.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Journal plan has no posting legs."))
+        }
+        if (!plan.isBalanced) {
+            return Result.failure(
+                IllegalStateException(
+                    "Double-entry imbalance: debits=${plan.totalDebitsUsd} credits=${plan.totalCreditsUsd}"
+                )
+            )
+        }
+        val now = System.currentTimeMillis()
+        val entities = plan.legs.mapIndexed { idx, leg ->
+            val sideTag = if (leg.isDebit) "DR" else "CR"
+            FinanceLedgerEntryEntity(
+                entryType = leg.entryType.name,
+                accountCode = leg.accountCode,
+                accountName = leg.accountName,
+                department = plan.department,
+                counterparty = plan.counterparty,
+                amountUsd = leg.amountUsd,
+                memo = "[$sideTag] ${leg.memo}",
+                referenceCode = "${plan.referenceCode}-$sideTag${idx + 1}",
+                status = FinanceEntryStatus.POSTED.name,
+                entryDateMillis = now,
+                createdAt = now + idx
+            )
+        }
+        financeLedgerDao.insertAll(entities)
+        logAuditEvent(
+            category = "IP_LIQUIDATOR",
+            action = "JOURNAL_${plan.referenceCode}",
+            detail = "Posted balanced ${entities.size}-leg double-entry journal ($${String.format(java.util.Locale.US, "%.2f", plan.totalDebitsUsd)} DR/CR) for ${plan.counterparty}"
+        )
+        return Result.success(entities.size)
     }
 }

@@ -69,6 +69,83 @@ class WalletManager(
 
     fun getActiveAddress(): String? = currentCredentials?.address
 
+    fun hasActiveSigner(): Boolean = currentCredentials != null
+
+    /**
+     * Generates a fresh secp256k1 wallet, seals the private key directly inside Android Keystore
+     * (AES-256-GCM), loads it in-memory, and returns ONLY the EIP-55 checksummed public address.
+     * Never returns or logs the private key or seed phrase.
+     */
+    fun generateAndSealWalletInKeystore(context: Context): Result<String> = runCatching {
+        val ecKeyPair = Keys.createEcKeyPair()
+        val privateKeyChars = ecKeyPair.privateKey.toString(16).padStart(64, '0')
+        encryptAndStorePrivateKey(context, privateKeyChars)
+        val creds = Credentials.create(ecKeyPair)
+        currentCredentials = creds
+        Keys.toChecksumAddress(creds.address)
+    }
+
+    /**
+     * Unlocks the previously sealed Keystore private key into memory and returns ONLY
+     * the EIP-55 checksummed public address.
+     */
+    fun unlockSealedKeystoreWallet(context: Context): Result<String> {
+        val keyHex = loadEncryptedPrivateKey(context)
+            ?: return Result.failure(IllegalStateException("No sealed Keystore wallet found on this device."))
+        return loadCredentialsFromPrivateKey(keyHex).map { Keys.toChecksumAddress(it) }
+    }
+
+    /**
+     * Disconnects the active wallet session by clearing in-memory credentials.
+     * Signing is immediately disabled until the user explicitly reconnects/unlocks.
+     */
+    fun disconnectWallet() {
+        currentCredentials = null
+    }
+
+    /**
+     * Signs an EIP-155 raw transaction with the loaded in-memory Keystore-backed credentials.
+     * Requires explicit [userAuthorized] == true and never returns or logs the private key.
+     */
+    fun signEip155TransactionHex(
+        toAddress: String,
+        valueWei: BigInteger,
+        dataHex: String,
+        nonce: BigInteger,
+        gasPriceWei: BigInteger,
+        gasLimit: BigInteger,
+        chainId: Long = AnikaConstants.BASE_CHAIN_ID,
+        userAuthorized: Boolean
+    ): Result<String> {
+        if (!userAuthorized) {
+            return Result.failure(SecurityException("Signing blocked: explicit user authorization is required."))
+        }
+        if (chainId != AnikaConstants.BASE_CHAIN_ID) {
+            return Result.failure(SecurityException("Signing blocked: expected Base Mainnet chainId ${AnikaConstants.BASE_CHAIN_ID}, got $chainId."))
+        }
+        if (!AssetPreFlightValidator.isValidEvmAddress(toAddress)) {
+            return Result.failure(IllegalArgumentException("Invalid recipient EVM address '$toAddress'."))
+        }
+        if (valueWei < BigInteger.ZERO) {
+            return Result.failure(IllegalArgumentException("Transaction value cannot be negative."))
+        }
+        val creds = currentCredentials
+            ?: return Result.failure(IllegalStateException("No local signer loaded. Authorize via connected external wallet (EIP-681) or unlock your Keystore signer on the Base Wallet tab."))
+        return runCatching {
+            val cleanData = dataHex.trim().let { if (it.isEmpty() || it == "0x") "" else it }
+            val rawTx = org.web3j.crypto.RawTransaction.createTransaction(
+                nonce,
+                gasPriceWei,
+                gasLimit,
+                toAddress.trim(),
+                valueWei,
+                cleanData
+            )
+            val signedBytes = org.web3j.crypto.TransactionEncoder.signMessage(rawTx, chainId, creds)
+            org.web3j.utils.Numeric.toHexString(signedBytes)
+        }
+    }
+
     fun signCustomMessageEip191(message: String): Result<Eip191RecoveryResult> {
         val creds = currentCredentials
             ?: return Result.failure(
@@ -337,6 +414,20 @@ class WalletManager(
                 return String(decryptedBytes, Charsets.UTF_8)
             } catch (e: Exception) {
                 return null
+            }
+        }
+        fun hasStoredEncryptedKey(context: Context): Boolean {
+            return runCatching {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                !prefs.getString(PREF_ENC_KEY, null).isNullOrBlank() &&
+                    !prefs.getString(PREF_IV_KEY, null).isNullOrBlank()
+            }.getOrDefault(false)
+        }
+
+        fun clearStoredEncryptedKey(context: Context) {
+            runCatching {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                prefs.edit().remove(PREF_ENC_KEY).remove(PREF_IV_KEY).apply()
             }
         }
     }

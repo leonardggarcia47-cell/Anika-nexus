@@ -87,11 +87,14 @@ import com.example.domain.InternalStorageToolsEngine
 import com.example.domain.IpLiquidatorAssetClass
 import com.example.domain.LiquidatorGoal
 import com.example.domain.LiquidatorPledge
+import com.example.domain.LoanCurrency
 import com.example.domain.PcmMasterSizeEstimate
 import com.example.domain.StudioWorkbenchEngine
 import com.example.domain.TokenizationMetadataRecord
 import com.example.domain.WavDspInspectionReport
 import com.example.ui.AnikaUiState
+import com.example.ui.components.IpLiquidatorConnectorSection
+import com.example.ui.components.IpLiquidatorConnectorUiState
 import com.example.ui.components.MetricTile
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
@@ -123,7 +126,8 @@ data class StudioWorkbenchUiState(
     val isScanningBuild: Boolean = false,
     val buildProvenance: BuildProvenanceSnapshot? = null,
     val isScanningHardwareLab: Boolean = false,
-    val hardwareLabSnapshot: HardwareLabSnapshot? = null
+    val hardwareLabSnapshot: HardwareLabSnapshot? = null,
+    val connector: IpLiquidatorConnectorUiState = IpLiquidatorConnectorUiState()
 )
 
 @Composable
@@ -155,7 +159,18 @@ fun StudioWorkbenchScreen(
     onRefreshDeviceTelemetry: () -> Unit,
     rpcLatencyMs: Long? = null,
     onRefreshBuildProvenance: () -> Unit = {},
-    onRefreshHardwareLab: () -> Unit = {}
+    onRefreshHardwareLab: () -> Unit = {},
+    onUpdateConnectorAddress: (String) -> Unit = {},
+    onSelectConnectorCurrency: (LoanCurrency) -> Unit = {},
+    onVerifyAssetOnBaseCatalog: (AssetEntity) -> Unit = {},
+    onLockConnectorCollateral: (AssetEntity, String, String) -> Unit = { _, _, _ -> },
+    onDrawConnectorLoan: (String, String) -> Unit = { _, _ -> },
+    onRepayConnectorLoan: (String, String) -> Unit = { _, _ -> },
+    onReleaseConnectorCollateral: (String) -> Unit = {},
+    onLiquidateConnectorCollateral: (String, String) -> Unit = { _, _ -> },
+    onCaptureConnectorReceiptTx: (String, Long?, String) -> Unit = { _, _, _ -> },
+    onSyncPublicSunoCatalog: () -> Unit = {},
+    onBulkImportSunoCatalog: (String, String) -> Unit = { _, _ -> }
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(
@@ -255,12 +270,24 @@ fun StudioWorkbenchScreen(
                 assets = uiState.assets,
                 state = workbenchState,
                 activeNetwork = activeNetwork,
+                connectedWalletAddress = uiState.chain.activeWalletAddress,
                 onSelectClass = onSelectLiquidatorClass,
                 onCalculateValuation = onCalculateValuation,
                 onCreateGoal = onCreateGoal,
                 onRecordPledge = onRecordPledge,
                 onRecordTokenization = onRecordTokenizationMetadata,
-                onResetSession = onResetLiquidatorSession
+                onResetSession = onResetLiquidatorSession,
+                onUpdateConnectorAddress = onUpdateConnectorAddress,
+                onSelectConnectorCurrency = onSelectConnectorCurrency,
+                onVerifyAssetOnBaseCatalog = onVerifyAssetOnBaseCatalog,
+                onLockConnectorCollateral = onLockConnectorCollateral,
+                onDrawConnectorLoan = onDrawConnectorLoan,
+                onRepayConnectorLoan = onRepayConnectorLoan,
+                onReleaseConnectorCollateral = onReleaseConnectorCollateral,
+                onLiquidateConnectorCollateral = onLiquidateConnectorCollateral,
+                onCaptureConnectorReceiptTx = onCaptureConnectorReceiptTx,
+                onSyncPublicSunoCatalog = onSyncPublicSunoCatalog,
+                onBulkImportSunoCatalog = onBulkImportSunoCatalog
             )
             1 -> AudioDspLabTab(
                 state = workbenchState,
@@ -318,12 +345,24 @@ private fun IpLiquidatorTab(
     assets: List<AssetEntity>,
     state: StudioWorkbenchUiState,
     activeNetwork: BaseNetworkEnvironment,
+    connectedWalletAddress: String?,
     onSelectClass: (IpLiquidatorAssetClass) -> Unit,
     onCalculateValuation: (String, String, String, String, String, String) -> Unit,
     onCreateGoal: (String, String) -> Unit,
     onRecordPledge: (AssetEntity, LiquidatorGoal, String) -> Unit,
     onRecordTokenization: (AssetEntity, String, String, String) -> Unit,
-    onResetSession: () -> Unit
+    onResetSession: () -> Unit,
+    onUpdateConnectorAddress: (String) -> Unit,
+    onSelectConnectorCurrency: (LoanCurrency) -> Unit,
+    onVerifyAssetOnBaseCatalog: (AssetEntity) -> Unit,
+    onLockConnectorCollateral: (AssetEntity, String, String) -> Unit,
+    onDrawConnectorLoan: (String, String) -> Unit,
+    onRepayConnectorLoan: (String, String) -> Unit,
+    onReleaseConnectorCollateral: (String) -> Unit,
+    onLiquidateConnectorCollateral: (String, String) -> Unit,
+    onCaptureConnectorReceiptTx: (String, Long?, String) -> Unit,
+    onSyncPublicSunoCatalog: () -> Unit,
+    onBulkImportSunoCatalog: (String, String) -> Unit
 ) {
     val context = LocalContext.current
     var royaltiesInput by rememberSaveable { mutableStateOf("12000") }
@@ -723,6 +762,27 @@ private fun IpLiquidatorTab(
                     }
                 }
             }
+        }
+
+        // Base 8453 IP-LIQUIDATOR Connector, Double-Entry Loan Accounting & 1,000-Song Catalog Bulk Import
+        item {
+            IpLiquidatorConnectorSection(
+                assets = assets,
+                connectorState = state.connector,
+                activeNetwork = activeNetwork,
+                connectedWalletAddress = connectedWalletAddress,
+                onUpdateConnectorAddress = onUpdateConnectorAddress,
+                onSelectCurrency = onSelectConnectorCurrency,
+                onVerifyOnChain = onVerifyAssetOnBaseCatalog,
+                onLockCollateral = onLockConnectorCollateral,
+                onDrawLoan = onDrawConnectorLoan,
+                onRepayLoan = onRepayConnectorLoan,
+                onReleaseCollateral = onReleaseConnectorCollateral,
+                onLiquidateCollateral = onLiquidateConnectorCollateral,
+                onCaptureReceiptTx = onCaptureConnectorReceiptTx,
+                onSyncPublicSunoCatalog = onSyncPublicSunoCatalog,
+                onBulkImportCatalog = onBulkImportSunoCatalog
+            )
         }
     }
 }

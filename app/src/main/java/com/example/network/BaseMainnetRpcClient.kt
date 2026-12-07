@@ -712,4 +712,128 @@ open class BaseMainnetRpcClient(
         val gasGwei = BigDecimal(gasPriceWei).divide(BigDecimal.TEN.pow(9), 6, RoundingMode.HALF_UP)
         return Result.success(estGas to gasGwei)
     }
+
+    suspend fun fetchChainIdOnNetwork(network: BaseNetworkEnvironment): Result<Pair<Long, String>> {
+        val call = callNetworkFailover(network.fallbackRpcUrls, "eth_chainId", JSONArray())
+        val hex = call.jsonResult?.optString("result").orEmpty()
+        val chainId = hex.removePrefix("0x").toLongOrNull(16)
+            ?: return Result.failure(IllegalStateException(call.missReason ?: "eth_chainId unavailable"))
+        return Result.success(chainId to call.endpointUrl)
+    }
+
+    suspend fun fetchNonceOnNetwork(
+        network: BaseNetworkEnvironment,
+        address: String,
+        blockTag: String = "pending"
+    ): Result<BigInteger> {
+        val clean = address.trim()
+        val call = callNetworkFailover(
+            network.fallbackRpcUrls,
+            "eth_getTransactionCount",
+            JSONArray().put(clean).put(blockTag)
+        )
+        val hex = call.jsonResult?.optString("result").orEmpty()
+        val nonce = hex.removePrefix("0x").toBigIntegerOrNull(16)
+            ?: return Result.failure(IllegalStateException(call.missReason ?: "eth_getTransactionCount unavailable"))
+        return Result.success(nonce)
+    }
+
+    /**
+     * Simulates a transaction live against Base Mainnet using eth_chainId, eth_call,
+     * eth_estimateGas, and eth_gasPrice. Never modifies on-chain state.
+     */
+    suspend fun simulateTransactionOnNetwork(
+        network: BaseNetworkEnvironment,
+        fromAddress: String?,
+        toAddress: String,
+        valueWei: BigInteger,
+        dataHex: String
+    ): Result<MainnetTxSimulationSnapshot> {
+        val chainCall = fetchChainIdOnNetwork(network)
+        val observedChainId = chainCall.getOrNull()?.first
+        val chainEndpoint = chainCall.getOrNull()?.second
+        if (observedChainId != null && observedChainId != network.chainId) {
+            return Result.failure(
+                IllegalStateException("RPC chain mismatch: expected ${network.chainId}, got $observedChainId ($chainEndpoint)")
+            )
+        }
+        val txObj = JSONObject().apply {
+            fromAddress?.trim()?.takeIf { it.startsWith("0x") && it.length == 42 }?.let { put("from", it) }
+            put("to", toAddress.trim())
+            if (valueWei > BigInteger.ZERO) {
+                put("value", "0x${valueWei.toString(16)}")
+            }
+            val cleanData = dataHex.trim()
+            if (cleanData.isNotEmpty() && cleanData != "0x") {
+                put("data", if (cleanData.startsWith("0x")) cleanData else "0x$cleanData")
+            }
+        }
+        val ethCall = callNetworkFailover(network.fallbackRpcUrls, "eth_call", JSONArray().put(txObj).put("latest"))
+        val callError = ethCall.jsonResult?.optJSONObject("error")?.optString("message")
+            ?: ethCall.missReason
+        val callResultHex = ethCall.jsonResult?.optString("result").orEmpty()
+
+        val gasCall = callNetworkFailover(network.fallbackRpcUrls, "eth_estimateGas", JSONArray().put(txObj))
+        val gasError = gasCall.jsonResult?.optJSONObject("error")?.optString("message")
+            ?: gasCall.missReason
+        val estimatedGas = gasCall.jsonResult?.optString("result").orEmpty()
+            .removePrefix("0x").toLongOrNull(16)
+
+        val priceCall = callNetworkFailover(network.fallbackRpcUrls, "eth_gasPrice", JSONArray())
+        val gasPriceWei = priceCall.jsonResult?.optString("result").orEmpty()
+            .removePrefix("0x").toBigIntegerOrNull(16) ?: BigInteger.valueOf(10_000_000L)
+
+        val succeeded = callError.isNullOrBlank() && gasError.isNullOrBlank() && estimatedGas != null
+        val feeWei = if (estimatedGas != null) BigInteger.valueOf(estimatedGas).multiply(gasPriceWei) else BigInteger.ZERO
+        val feeEth = BigDecimal(feeWei).divide(BigDecimal.TEN.pow(18), 9, RoundingMode.HALF_UP)
+
+        return Result.success(
+            MainnetTxSimulationSnapshot(
+                succeeded = succeeded,
+                chainId = observedChainId ?: network.chainId,
+                endpointUsed = ethCall.endpointUrl.ifBlank { chainEndpoint.orEmpty() },
+                returnDataHex = callResultHex.ifBlank { "0x" },
+                estimatedGasUnits = estimatedGas ?: 0L,
+                gasPriceWei = gasPriceWei,
+                estimatedFeeEth = feeEth,
+                failureReason = listOfNotNull(callError?.takeIf { it.isNotBlank() }, gasError?.takeIf { it.isNotBlank() })
+                    .distinct()
+                    .joinToString(" | ")
+                    .ifBlank { null }
+            )
+        )
+    }
+
+    /**
+     * Broadcasts an already-signed EIP-155 raw transaction hex via eth_sendRawTransaction.
+     */
+    suspend fun broadcastRawTransactionOnNetwork(
+        network: BaseNetworkEnvironment,
+        signedRawTxHex: String
+    ): Result<Pair<String, String>> {
+        val clean = signedRawTxHex.trim()
+        if (!clean.startsWith("0x") || clean.length < 20) {
+            return Result.failure(IllegalArgumentException("Signed raw transaction must be valid 0x-prefixed RLP hex."))
+        }
+        val call = callNetworkFailover(network.fallbackRpcUrls, "eth_sendRawTransaction", JSONArray().put(clean))
+        val rpcErr = call.jsonResult?.optJSONObject("error")?.optString("message")
+        val txHash = call.jsonResult?.optString("result").orEmpty()
+        if (!rpcErr.isNullOrBlank() || !txHash.startsWith("0x") || txHash.length != 66) {
+            return Result.failure(
+                IllegalStateException(rpcErr ?: call.missReason ?: "eth_sendRawTransaction rejected by ${network.networkName}")
+            )
+        }
+        return Result.success(txHash to call.endpointUrl)
+    }
 }
+
+data class MainnetTxSimulationSnapshot(
+    val succeeded: Boolean,
+    val chainId: Long,
+    val endpointUsed: String,
+    val returnDataHex: String,
+    val estimatedGasUnits: Long,
+    val gasPriceWei: BigInteger,
+    val estimatedFeeEth: BigDecimal,
+    val failureReason: String? = null
+)

@@ -92,10 +92,14 @@ import com.example.domain.SunoCatalog
 import com.example.domain.SunoTrack
 import com.example.domain.TokenizationMetadataRecord
 import com.example.domain.VaultDocumentMeta
+import com.example.domain.AnikaIpLiquidatorConnectorEngine
 import com.example.domain.BaseL2GasOperation
 import com.example.domain.Gsmc2CalldataAction
 import com.example.domain.IpLiquidatorAssetClass
 import com.example.domain.LiquidatorGoal
+import com.example.domain.LoanAuditEvent
+import com.example.domain.LoanCurrency
+import com.example.domain.SunoCatalogBulkImporter
 import com.example.network.BaseRpcMetricsStore
 import com.example.network.CloudBridgeProbeResult
 import com.example.network.ContractInspectionResult
@@ -3882,6 +3886,466 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                 liquidatorMessage = "Cleared workbench goals, pledges, and tokenization metadata.",
                 liquidatorError = null
             )
+        }
+    }
+
+    // ==================== IP-LIQUIDATOR CONNECTOR & 1,000-SONG BULK IMPORT ====================
+
+    fun updateIpLiquidatorConnectorAddress(address: String) {
+        val clean = address.trim()
+        if (clean.isNotEmpty() && !AnikaIpLiquidatorConnectorEngine.isValidEvmAddress(clean)) {
+            _workbenchState.update { st ->
+                st.copy(
+                    connector = st.connector.copy(
+                        errorMessage = "Invalid contract address. Expected 42-char 0x hex address on Base Mainnet.",
+                        statusMessage = null
+                    )
+                )
+            }
+            return
+        }
+        _workbenchState.update { st ->
+            st.copy(
+                connector = st.connector.copy(
+                    connectorContractAddress = clean,
+                    statusMessage = if (clean.isEmpty()) {
+                        "Cleared connector address (ready for Foundry deployment)."
+                    } else {
+                        "Bound AnikaIPLiquidatorConnector at $clean on Base 8453."
+                    },
+                    errorMessage = null
+                )
+            )
+        }
+    }
+
+    fun selectIpLiquidatorCurrency(currency: LoanCurrency) {
+        _workbenchState.update { st ->
+            st.copy(connector = st.connector.copy(selectedCurrency = currency, errorMessage = null))
+        }
+    }
+
+    fun verifyAssetOnBaseCatalog(asset: AssetEntity) {
+        viewModelScope.launch {
+            val st = _workbenchState.value.connector
+            val recordId = resolveAssetRecordId(asset)
+            val wallet = uiState.value.chain.activeWalletAddress.ifBlank { AnikaConstants.FOUNDER_WALLET_ADDRESS }
+            val network = _baseDevState.value.activeNetwork
+            val useConnector = AnikaIpLiquidatorConnectorEngine.isValidEvmAddress(st.connectorContractAddress)
+            val target = if (useConnector) st.connectorContractAddress else st.catalogContractAddress
+            val callDataResult = if (useConnector) {
+                AnikaIpLiquidatorConnectorEngine.encodeIsCollateralEligibleCall(recordId, wallet)
+            } else {
+                Result.success(AnikaIpLiquidatorConnectorEngine.encodeCatalogRecordsCall(recordId))
+            }
+            val calldata = callDataResult.getOrElse { err ->
+                _workbenchState.update { cur ->
+                    cur.copy(connector = cur.connector.copy(errorMessage = err.message, isVerifyingOnChain = false))
+                }
+                return@launch
+            }
+            _workbenchState.update { cur ->
+                cur.copy(
+                    connector = cur.connector.copy(
+                        isVerifyingOnChain = true,
+                        errorMessage = null,
+                        lastEncodedCalldata = calldata,
+                        lastEncodedAction = if (useConnector) "isCollateralEligible(bytes32,address)" else "AnikaIPCatalog.records(bytes32)",
+                        lastEip681Uri = null
+                    )
+                )
+            }
+            repository.executeEthCallOnNetwork(
+                network = network,
+                toAddress = target,
+                dataHex = calldata,
+                fromAddress = wallet
+            ).fold(
+                onSuccess = { (rawHex, endpoint) ->
+                    val nonZero = rawHex.removePrefix("0x").any { it != '0' }
+                    val msg = if (nonZero) {
+                        "RPC OK ($endpoint · chain ${network.chainId}): non-empty response (${rawHex.take(42)}…)"
+                    } else {
+                        "RPC OK ($endpoint · chain ${network.chainId}): recordId not yet registered on ${target.take(10)}… (empty bytes)."
+                    }
+                    val audit = LoanAuditEvent(
+                        id = "rpc-${System.currentTimeMillis()}",
+                        recordId = recordId,
+                        assetTitle = asset.title,
+                        eventType = "RPC_VERIFY",
+                        currency = st.selectedCurrency,
+                        amountDisplay = if (nonZero) "ON-CHAIN DATA" else "UNREGISTERED",
+                        amountUsd = 0.0,
+                        remainingDebtUsd = 0.0,
+                        detail = "eth_call -> ${target.take(12)}…"
+                    )
+                    _workbenchState.update { cur ->
+                        cur.copy(
+                            connector = cur.connector.copy(
+                                isVerifyingOnChain = false,
+                                onChainVerificationResult = msg,
+                                auditEvents = listOf(audit) + cur.connector.auditEvents
+                            )
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _workbenchState.update { cur ->
+                        cur.copy(
+                            connector = cur.connector.copy(
+                                isVerifyingOnChain = false,
+                                onChainVerificationResult = "RPC call returned: ${err.localizedMessage ?: "unreachable"} (calldata ready above)."
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun lockConnectorCollateral(asset: AssetEntity, valuationUsdRaw: String, txHashRaw: String) {
+        viewModelScope.launch {
+            val st = _workbenchState.value.connector
+            val valuationUsd = valuationUsdRaw.toDoubleOrNull() ?: asset.valuationUsd
+            val recordId = resolveAssetRecordId(asset)
+            val audioHash = AnikaIpLiquidatorConnectorEngine.normalizeBytes32(asset.sha256Digest.ifBlank { asset.title })
+            val owner = uiState.value.chain.activeWalletAddress.ifBlank { AnikaConstants.FOUNDER_WALLET_ADDRESS }
+
+            val lockedRes = AnikaIpLiquidatorConnectorEngine.lockPosition(
+                existingPositions = st.positions,
+                recordId = recordId,
+                assetTitle = asset.title,
+                assetRowId = asset.id,
+                audioHash = audioHash,
+                ownerAddress = owner,
+                valuationUsd = valuationUsd,
+                currency = st.selectedCurrency,
+                ethUsdPrice = st.ethUsdPrice,
+                txHash = txHashRaw.trim().ifBlank { null }
+            )
+            lockedRes.fold(
+                onSuccess = { pos ->
+                    val calldata = AnikaIpLiquidatorConnectorEngine.encodeVerifyAndLockIp(recordId, pos.valuationWei).getOrNull()
+                    val target = st.connectorContractAddress.ifBlank { st.catalogContractAddress }
+                    val eip681 = calldata?.let {
+                        AnikaIpLiquidatorConnectorEngine.buildEip681Uri(target, it, chainId = _baseDevState.value.activeNetwork.chainId)
+                    }
+                    val plan = AnikaIpLiquidatorConnectorEngine.buildDoubleEntryJournal("LOCK", pos, pos.valuationUsd)
+                    repository.postDoubleEntryJournal(plan)
+
+                    val ev = LoanAuditEvent(
+                        id = "lock-${System.currentTimeMillis()}",
+                        recordId = pos.recordId,
+                        assetTitle = pos.assetTitle,
+                        eventType = "LOCK",
+                        currency = pos.currency,
+                        amountDisplay = "$${String.format(java.util.Locale.US, "%.2f", pos.valuationUsd)}",
+                        amountUsd = pos.valuationUsd,
+                        remainingDebtUsd = 0.0,
+                        txHash = pos.onChainTxHash,
+                        detail = "DR 1410 / CR 1400 posted · Max 50% LTV $${String.format(java.util.Locale.US, "%.2f", AnikaIpLiquidatorConnectorEngine.computeLoanToValueLimit(pos.valuationUsd))}"
+                    )
+                    _workbenchState.update { cur ->
+                        cur.copy(
+                            connector = cur.connector.copy(
+                                positions = listOf(pos) + cur.connector.positions.filterNot { it.recordId.equals(pos.recordId, ignoreCase = true) },
+                                auditEvents = listOf(ev) + cur.connector.auditEvents,
+                                lastEncodedCalldata = calldata,
+                                lastEncodedAction = "verifyAndLockIP(bytes32,uint256)",
+                                lastEip681Uri = eip681,
+                                statusMessage = "Locked '${pos.assetTitle}' (${pos.currency.symbol}) & posted balanced double-entry journal (${plan.referenceCode}).",
+                                errorMessage = null
+                            )
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _workbenchState.update { cur ->
+                        cur.copy(connector = cur.connector.copy(errorMessage = err.message, statusMessage = null))
+                    }
+                }
+            )
+        }
+    }
+
+    fun drawConnectorLoan(recordId: String, amountUsdRaw: String) {
+        viewModelScope.launch {
+            val st = _workbenchState.value.connector
+            val pos = st.positions.firstOrNull { it.recordId.equals(recordId, ignoreCase = true) } ?: return@launch
+            val amountUsd = amountUsdRaw.toDoubleOrNull() ?: 0.0
+            AnikaIpLiquidatorConnectorEngine.drawLoan(pos, amountUsd, st.ethUsdPrice).fold(
+                onSuccess = { updated ->
+                    val drawWei = AnikaIpLiquidatorConnectorEngine.usdToWei(amountUsd, st.ethUsdPrice)
+                    val calldata = AnikaIpLiquidatorConnectorEngine.encodeDrawLoan(recordId, drawWei).getOrNull()
+                    val target = st.connectorContractAddress.ifBlank { st.catalogContractAddress }
+                    val eip681 = calldata?.let {
+                        AnikaIpLiquidatorConnectorEngine.buildEip681Uri(target, it, chainId = _baseDevState.value.activeNetwork.chainId)
+                    }
+                    val plan = AnikaIpLiquidatorConnectorEngine.buildDoubleEntryJournal("DRAW", updated, amountUsd)
+                    repository.postDoubleEntryJournal(plan)
+
+                    val ev = LoanAuditEvent(
+                        id = "draw-${System.currentTimeMillis()}",
+                        recordId = updated.recordId,
+                        assetTitle = updated.assetTitle,
+                        eventType = "DRAW",
+                        currency = updated.currency,
+                        amountDisplay = "$${String.format(java.util.Locale.US, "%.2f", amountUsd)} ${updated.currency.symbol}",
+                        amountUsd = amountUsd,
+                        remainingDebtUsd = updated.loanDrawnUsd,
+                        detail = "90d term + 14d grace · Journal ${plan.referenceCode}"
+                    )
+                    _workbenchState.update { cur ->
+                        cur.copy(
+                            connector = cur.connector.copy(
+                                positions = cur.connector.positions.map { if (it.recordId.equals(recordId, ignoreCase = true)) updated else it },
+                                auditEvents = listOf(ev) + cur.connector.auditEvents,
+                                lastEncodedCalldata = calldata,
+                                lastEncodedAction = "drawLoan(bytes32,uint256)",
+                                lastEip681Uri = eip681,
+                                statusMessage = "Recorded $${String.format(java.util.Locale.US, "%.2f", amountUsd)} ${updated.currency.symbol} loan drawdown & balanced journal.",
+                                errorMessage = null
+                            )
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _workbenchState.update { cur ->
+                        cur.copy(connector = cur.connector.copy(errorMessage = err.message, statusMessage = null))
+                    }
+                }
+            )
+        }
+    }
+
+    fun repayConnectorLoan(recordId: String, amountUsdRaw: String) {
+        viewModelScope.launch {
+            val st = _workbenchState.value.connector
+            val pos = st.positions.firstOrNull { it.recordId.equals(recordId, ignoreCase = true) } ?: return@launch
+            val paymentUsd = amountUsdRaw.toDoubleOrNull() ?: 0.0
+            AnikaIpLiquidatorConnectorEngine.repayLoan(pos, paymentUsd, st.ethUsdPrice).fold(
+                onSuccess = { (updated, refundUsd) ->
+                    val appliedUsd = (paymentUsd - refundUsd).coerceAtLeast(0.0)
+                    val payWei = AnikaIpLiquidatorConnectorEngine.usdToWei(appliedUsd, st.ethUsdPrice)
+                    val calldata = AnikaIpLiquidatorConnectorEngine.encodeRepayLoan(recordId)
+                    val target = st.connectorContractAddress.ifBlank { st.catalogContractAddress }
+                    val eip681 = AnikaIpLiquidatorConnectorEngine.buildEip681Uri(
+                        targetContract = target,
+                        calldataHex = calldata,
+                        valueWei = if (updated.currency == LoanCurrency.ETH) payWei else java.math.BigInteger.ZERO,
+                        chainId = _baseDevState.value.activeNetwork.chainId
+                    )
+                    val plan = AnikaIpLiquidatorConnectorEngine.buildDoubleEntryJournal("REPAY", updated, appliedUsd)
+                    repository.postDoubleEntryJournal(plan)
+
+                    val refundNote = if (refundUsd > 0.004) " (refunded $${String.format(java.util.Locale.US, "%.2f", refundUsd)})" else ""
+                    val ev = LoanAuditEvent(
+                        id = "repay-${System.currentTimeMillis()}",
+                        recordId = updated.recordId,
+                        assetTitle = updated.assetTitle,
+                        eventType = "REPAY",
+                        currency = updated.currency,
+                        amountDisplay = "$${String.format(java.util.Locale.US, "%.2f", appliedUsd)} ${updated.currency.symbol}",
+                        amountUsd = appliedUsd,
+                        remainingDebtUsd = updated.loanDrawnUsd,
+                        detail = "Rem debt $${String.format(java.util.Locale.US, "%.2f", updated.loanDrawnUsd)}$refundNote"
+                    )
+                    _workbenchState.update { cur ->
+                        cur.copy(
+                            connector = cur.connector.copy(
+                                positions = cur.connector.positions.map { if (it.recordId.equals(recordId, ignoreCase = true)) updated else it },
+                                auditEvents = listOf(ev) + cur.connector.auditEvents,
+                                lastEncodedCalldata = calldata,
+                                lastEncodedAction = "repayLoan(bytes32)",
+                                lastEip681Uri = eip681,
+                                statusMessage = "Applied $${String.format(java.util.Locale.US, "%.2f", appliedUsd)} repayment$refundNote. Remaining debt: $${String.format(java.util.Locale.US, "%.2f", updated.loanDrawnUsd)}.",
+                                errorMessage = null
+                            )
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _workbenchState.update { cur ->
+                        cur.copy(connector = cur.connector.copy(errorMessage = err.message, statusMessage = null))
+                    }
+                }
+            )
+        }
+    }
+
+    fun releaseConnectorCollateral(recordId: String) {
+        viewModelScope.launch {
+            val st = _workbenchState.value.connector
+            val pos = st.positions.firstOrNull { it.recordId.equals(recordId, ignoreCase = true) } ?: return@launch
+            AnikaIpLiquidatorConnectorEngine.releaseCollateral(pos).fold(
+                onSuccess = { updated ->
+                    val calldata = AnikaIpLiquidatorConnectorEngine.encodeReleaseIpCollateral(recordId)
+                    val target = st.connectorContractAddress.ifBlank { st.catalogContractAddress }
+                    val eip681 = AnikaIpLiquidatorConnectorEngine.buildEip681Uri(target, calldata, chainId = _baseDevState.value.activeNetwork.chainId)
+                    val plan = AnikaIpLiquidatorConnectorEngine.buildDoubleEntryJournal("RELEASE", updated, updated.valuationUsd)
+                    repository.postDoubleEntryJournal(plan)
+
+                    val ev = LoanAuditEvent(
+                        id = "rel-${System.currentTimeMillis()}",
+                        recordId = updated.recordId,
+                        assetTitle = updated.assetTitle,
+                        eventType = "RELEASE",
+                        currency = updated.currency,
+                        amountDisplay = "$${String.format(java.util.Locale.US, "%.2f", updated.valuationUsd)}",
+                        amountUsd = updated.valuationUsd,
+                        remainingDebtUsd = 0.0,
+                        detail = "Debt cleared · DR 1400 / CR 1410"
+                    )
+                    _workbenchState.update { cur ->
+                        cur.copy(
+                            connector = cur.connector.copy(
+                                positions = cur.connector.positions.map { if (it.recordId.equals(recordId, ignoreCase = true)) updated else it },
+                                auditEvents = listOf(ev) + cur.connector.auditEvents,
+                                lastEncodedCalldata = calldata,
+                                lastEncodedAction = "releaseIPCollateral(bytes32)",
+                                lastEip681Uri = eip681,
+                                statusMessage = "Released IP collateral lock for '${updated.assetTitle}'.",
+                                errorMessage = null
+                            )
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _workbenchState.update { cur ->
+                        cur.copy(connector = cur.connector.copy(errorMessage = err.message, statusMessage = null))
+                    }
+                }
+            )
+        }
+    }
+
+    fun liquidateConnectorCollateral(recordId: String, beneficiary: String) {
+        viewModelScope.launch {
+            val st = _workbenchState.value.connector
+            val pos = st.positions.firstOrNull { it.recordId.equals(recordId, ignoreCase = true) } ?: return@launch
+            val eval = AnikaIpLiquidatorConnectorEngine.evaluateLiquidationStatus(pos)
+            if (!eval.eligible) {
+                _workbenchState.update { cur ->
+                    cur.copy(connector = cur.connector.copy(errorMessage = "Repayment protection active: ${eval.reason}."))
+                }
+                return@launch
+            }
+            val calldata = AnikaIpLiquidatorConnectorEngine.encodeLiquidateCollateral(recordId, beneficiary).getOrElse { err ->
+                _workbenchState.update { cur -> cur.copy(connector = cur.connector.copy(errorMessage = err.message)) }
+                return@launch
+            }
+            val settled = pos.loanDrawnUsd
+            val updated = pos.copy(isLocked = false, isLiquidated = true, loanDrawnUsd = 0.0, loanDrawnWei = java.math.BigInteger.ZERO, ownerAddress = beneficiary.trim())
+            val plan = AnikaIpLiquidatorConnectorEngine.buildDoubleEntryJournal("LIQUIDATE", updated, settled)
+            repository.postDoubleEntryJournal(plan)
+
+            val ev = LoanAuditEvent(
+                id = "liq-${System.currentTimeMillis()}",
+                recordId = updated.recordId,
+                assetTitle = updated.assetTitle,
+                eventType = "LIQUIDATE",
+                currency = updated.currency,
+                amountDisplay = "$${String.format(java.util.Locale.US, "%.2f", settled)}",
+                amountUsd = settled,
+                remainingDebtUsd = 0.0,
+                detail = "${eval.reason} -> ${beneficiary.take(10)}…"
+            )
+            _workbenchState.update { cur ->
+                cur.copy(
+                    connector = cur.connector.copy(
+                        positions = cur.connector.positions.map { if (it.recordId.equals(recordId, ignoreCase = true)) updated else it },
+                        auditEvents = listOf(ev) + cur.connector.auditEvents,
+                        lastEncodedCalldata = calldata,
+                        lastEncodedAction = "liquidateCollateral(bytes32,address)",
+                        lastEip681Uri = AnikaIpLiquidatorConnectorEngine.buildEip681Uri(
+                            st.connectorContractAddress.ifBlank { st.catalogContractAddress },
+                            calldata,
+                            chainId = _baseDevState.value.activeNetwork.chainId
+                        ),
+                        statusMessage = "Recorded liquidation for '${updated.assetTitle}' (${eval.reason}).",
+                        errorMessage = null
+                    )
+                )
+            }
+        }
+    }
+
+    fun syncPublicSunoCatalogToRegistry() {
+        viewModelScope.launch {
+            _workbenchState.update { st -> st.copy(connector = st.connector.copy(isBulkImporting = true)) }
+            val owner = uiState.value.chain.activeWalletAddress.ifBlank { AnikaConstants.FOUNDER_WALLET_ADDRESS }
+            val result = repository.syncPublicSunoCatalogToRegistry(ownerWallet = owner)
+            val summary = "Synced ${result.importedEntities.size} public Suno tracks to Asset Registry (${result.skippedDuplicateCount} already registered)."
+            _workbenchState.update { st ->
+                st.copy(
+                    connector = st.connector.copy(
+                        isBulkImporting = false,
+                        bulkImportSummary = summary
+                    )
+                )
+            }
+        }
+    }
+
+    fun bulkImportSunoCatalogText(rawPayload: String, defaultValuationRaw: String = "250") {
+        viewModelScope.launch {
+            _workbenchState.update { st -> st.copy(connector = st.connector.copy(isBulkImporting = true)) }
+            val defaultVal = defaultValuationRaw.toDoubleOrNull()?.takeIf { it > 0.0 }
+                ?: SunoCatalogBulkImporter.DEFAULT_TRACK_VALUATION_USD
+            val owner = uiState.value.chain.activeWalletAddress.ifBlank { AnikaConstants.FOUNDER_WALLET_ADDRESS }
+            val result = repository.bulkImportSunoCatalogFromText(
+                rawPayload = rawPayload,
+                defaultValuationUsd = defaultVal,
+                ownerWallet = owner
+            )
+            val summary = "Imported ${result.importedEntities.size} tracks [${result.formatDetected}] · ${result.skippedDuplicateCount} duplicates skipped · ${result.skippedInvalidCount} invalid rows."
+            _workbenchState.update { st ->
+                st.copy(
+                    connector = st.connector.copy(
+                        isBulkImporting = false,
+                        bulkImportSummary = summary
+                    )
+                )
+            }
+        }
+    }
+
+    fun bulkImportSunoCatalogFromUri(uri: android.net.Uri) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            _workbenchState.update { st -> st.copy(connector = st.connector.copy(isBulkImporting = true)) }
+            val text = runCatching {
+                getApplication<Application>().contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            if (text.isNullOrBlank()) {
+                _workbenchState.update { st ->
+                    st.copy(
+                        connector = st.connector.copy(
+                            isBulkImporting = false,
+                            bulkImportSummary = "Could not read selected catalog file (empty or unreadable)."
+                        )
+                    )
+                }
+                return@launch
+            }
+            val owner = uiState.value.chain.activeWalletAddress.ifBlank { AnikaConstants.FOUNDER_WALLET_ADDRESS }
+            val result = repository.bulkImportSunoCatalogFromText(rawPayload = text, ownerWallet = owner)
+            val summary = "File import [${result.formatDetected}]: ${result.importedEntities.size} tracks added · ${result.skippedDuplicateCount} duplicates skipped · ${result.skippedInvalidCount} invalid."
+            _workbenchState.update { st ->
+                st.copy(
+                    connector = st.connector.copy(
+                        isBulkImporting = false,
+                        bulkImportSummary = summary
+                    )
+                )
+            }
+        }
+    }
+
+    private fun resolveAssetRecordId(asset: AssetEntity): String {
+        return if (AnikaIpLiquidatorConnectorEngine.isValidBytes32(asset.assetId)) {
+            asset.assetId
+        } else {
+            AnikaIpLiquidatorConnectorEngine.computeRecordId("anika", asset.id.toString(), asset.title)
         }
     }
 

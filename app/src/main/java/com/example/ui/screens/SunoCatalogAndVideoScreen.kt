@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,10 +26,12 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,9 +72,20 @@ fun SunoCatalogAndVideoScreen(
     geminiAnswer: String?,
     geminiError: String?,
     onAnchorVideoToBasePath: (SunoTrack, String, String) -> Unit,
-    onOpenHdVideoTools: () -> Unit = {}
+    onOpenHdVideoTools: () -> Unit = {},
+    onSyncPublicSunoCatalog: () -> Unit = {},
+    onImportSunoCatalogFileUri: (Uri) -> Unit = {},
+    isBulkImporting: Boolean = false,
+    bulkImportSummary: String? = null
 ) {
     val context = LocalContext.current
+    val catalogFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportSunoCatalogFileUri(uri)
+        }
+    }
     var selectedArtistFilter by remember { mutableStateOf("ALL") } // "ALL", "@anikainc", "@leonardggarcia47"
     var searchQuery by remember { mutableStateOf("") }
     var activeVideoTrack by remember { mutableStateOf<SunoTrack?>(null) }
@@ -142,6 +157,54 @@ fun SunoCatalogAndVideoScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("OPEN HD VIDEO STUDIO & 4K TOOLS")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onSyncPublicSunoCatalog,
+                        enabled = !isBulkImporting,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_suno_sync_44_to_registry")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.LibraryMusic,
+                            contentDescription = "Register 44 Suno tracks",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Sync 44 to Vault", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            catalogFilePicker.launch(arrayOf("text/csv", "text/comma-separated-values", "application/json", "text/plain", "*/*"))
+                        },
+                        enabled = !isBulkImporting,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_suno_import_1000_file")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.UploadFile,
+                            contentDescription = "Import CSV or JSON catalog",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (isBulkImporting) "Importing…" else "Import 1,000+ File", maxLines = 1)
+                    }
+                }
+                if (!bulkImportSummary.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = bulkImportSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }

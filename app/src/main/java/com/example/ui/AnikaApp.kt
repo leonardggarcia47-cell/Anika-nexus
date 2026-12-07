@@ -91,6 +91,7 @@ import com.example.ui.screens.GarciaSoundsAudioScreen
 import com.example.ui.screens.GoogleBackendToolsScreen
 import com.example.ui.screens.HdVideoToolsScreen
 import com.example.ui.screens.InternalStorageToolsScreen
+import com.example.ui.screens.MainnetExecutionHubScreen
 import com.example.ui.screens.MetaMuseCommandScreen
 import com.example.ui.MetaMuseCommandViewModel
 import com.example.ui.screens.NexusEcosystemScreen
@@ -100,6 +101,7 @@ import com.example.ui.screens.StudioWorkbenchScreen
 import com.example.ui.screens.SunoCatalogAndVideoScreen
 import com.example.ui.screens.SuperBuildScreen
 import com.example.ui.screens.VerifierAndQrScreen
+import com.example.ui.screens.Web3BrowserAndDriveScreen
 import com.example.ui.screens.Web3ToolkitScreen
 
 const val ROUTE_AI_STUDIO = "ai_studio"
@@ -128,6 +130,8 @@ const val ROUTE_HD_VIDEO_TOOLS = "hd_video_tools"
 const val ROUTE_INTERNAL_STORAGE_TOOLS = "internal_storage_tools"
 const val ROUTE_CHAIN_STATE_SYNC = "chain_state_sync"
 const val ROUTE_FACEBOOK_STUDIO = "ai_facebook_studio"
+const val ROUTE_MAINNET_EXECUTION = "mainnet_execution_hub"
+const val ROUTE_WEB3_BROWSER_DRIVE = "web3_browser_drive"
 
 private data class AnikaDestination(
     val route: String,
@@ -192,6 +196,8 @@ fun AnikaApp(
     val financeState by viewModel.financeState.collectAsStateWithLifecycle()
     val nexusEcosystemViewModel: NexusEcosystemViewModel = viewModel()
     val nexusEcosystemState by nexusEcosystemViewModel.uiState.collectAsStateWithLifecycle()
+    val mainnetViewModel: MainnetExecutionViewModel = viewModel()
+    val mainnetState by mainnetViewModel.state.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -632,6 +638,12 @@ fun AnikaApp(
                                 },
                                 onOpenRevenueEngine = {
                                     navController.navigate(ROUTE_REVENUE_ENGINE) { launchSingleTop = true }
+                                },
+                                onOpenMainnetExecution = {
+                                    navController.navigate(ROUTE_MAINNET_EXECUTION) { launchSingleTop = true }
+                                },
+                                onOpenWeb3BrowserDrive = {
+                                    navController.navigate(ROUTE_WEB3_BROWSER_DRIVE) { launchSingleTop = true }
                                 }
                             )
                         }
@@ -707,7 +719,25 @@ fun AnikaApp(
                                 onRefreshDeviceTelemetry = viewModel::refreshDeviceTelemetrySnapshot,
                                 rpcLatencyMs = baseDevState.networkStatus?.latencyMs,
                                 onRefreshBuildProvenance = viewModel::refreshBuildProvenanceSnapshot,
-                                onRefreshHardwareLab = viewModel::refreshHardwareLabSnapshot
+                                onRefreshHardwareLab = viewModel::refreshHardwareLabSnapshot,
+                                onUpdateConnectorAddress = viewModel::updateIpLiquidatorConnectorAddress,
+                                onSelectConnectorCurrency = viewModel::selectIpLiquidatorCurrency,
+                                onVerifyAssetOnBaseCatalog = viewModel::verifyAssetOnBaseCatalog,
+                                onLockConnectorCollateral = viewModel::lockConnectorCollateral,
+                                onDrawConnectorLoan = viewModel::drawConnectorLoan,
+                                onRepayConnectorLoan = viewModel::repayConnectorLoan,
+                                onReleaseConnectorCollateral = viewModel::releaseConnectorCollateral,
+                                onLiquidateConnectorCollateral = viewModel::liquidateConnectorCollateral,
+                                onCaptureConnectorReceiptTx = { txHash, assetId, note ->
+                                    viewModel.captureSendTimeTransaction(
+                                        sendTimeTxHash = txHash,
+                                        coinbaseTxId = null,
+                                        assetId = assetId,
+                                        note = note
+                                    )
+                                },
+                                onSyncPublicSunoCatalog = viewModel::syncPublicSunoCatalogToRegistry,
+                                onBulkImportSunoCatalog = viewModel::bulkImportSunoCatalogText
                             )
                         }
                         composable(ROUTE_REGISTRY) {
@@ -809,7 +839,11 @@ fun AnikaApp(
                                     navController.navigate(ROUTE_HD_VIDEO_TOOLS) {
                                         launchSingleTop = true
                                     }
-                                }
+                                },
+                                onSyncPublicSunoCatalog = viewModel::syncPublicSunoCatalogToRegistry,
+                                onImportSunoCatalogFileUri = viewModel::bulkImportSunoCatalogFromUri,
+                                isBulkImporting = workbenchState.connector.isBulkImporting,
+                                bulkImportSummary = workbenchState.connector.bulkImportSummary
                             )
                         }
                         composable(ROUTE_BRIDGE) {
@@ -959,6 +993,122 @@ fun AnikaApp(
                                 onNavigateToRoute = { route ->
                                     runCatching { navController.navigate(route) { launchSingleTop = true } }
                                 }
+                            )
+                        }
+                        composable(ROUTE_MAINNET_EXECUTION) {
+                            val effectiveWallet = mainnetState.walletActivation.checksumAddress
+                                .ifBlank { uiState.chain.activeWalletAddress }
+                            MainnetExecutionHubScreen(
+                                state = mainnetState,
+                                assets = uiState.assets,
+                                vaultPositions = workbenchState.connector.positions,
+                                trackedTransactions = uiState.transactions,
+                                walletAddress = effectiveWallet,
+                                onNavigateBack = { navController.popBackStack() },
+                                onOpenWeb3BrowserDrive = {
+                                    navController.navigate(ROUTE_WEB3_BROWSER_DRIVE) { launchSingleTop = true }
+                                },
+                                onRecomputeReport = {
+                                    mainnetViewModel.recomputeIpAndVaultReport(
+                                        assets = uiState.assets,
+                                        vaultPositions = workbenchState.connector.positions,
+                                        trackedTransactions = uiState.transactions,
+                                        walletAddress = effectiveWallet
+                                    )
+                                },
+                                onInspectBaseMainnet = mainnetViewModel::inspectBaseMainnetAndWallet,
+                                onRecordAppraisal = { assetId, usdRaw, appraiser, dateIso, notes ->
+                                    mainnetViewModel.recordIndependentAppraisal(
+                                        assetId = assetId,
+                                        appraisedUsdRaw = usdRaw,
+                                        appraiserName = appraiser,
+                                        appraisalDateIso = dateIso,
+                                        notes = notes,
+                                        assets = uiState.assets,
+                                        vaultPositions = workbenchState.connector.positions,
+                                        trackedTransactions = uiState.transactions
+                                    )
+                                },
+                                onBuildAndSimulateTx = mainnetViewModel::buildAndSimulateTransaction,
+                                onAuthorizeTx = mainnetViewModel::authorizeActiveDraft,
+                                onSignAndBroadcastLocal = mainnetViewModel::signAndBroadcastWithLocalKeystore,
+                                onVerifyReceipt = mainnetViewModel::verifyTransactionReceipt,
+                                onRunMuseAudit = {
+                                    mainnetViewModel.runMuseFullIpAndVaultAudit(
+                                        assets = uiState.assets,
+                                        vaultPositions = workbenchState.connector.positions,
+                                        trackedTransactions = uiState.transactions
+                                    )
+                                },
+                                onRunMuseReceiptSweep = {
+                                    mainnetViewModel.runMuseVerifyPendingReceipts(uiState.transactions)
+                                },
+                                onSaveReportToDrive = { title, cat, body ->
+                                    mainnetViewModel.saveEncryptedDriveDocument(title, cat, body)
+                                },
+                                onConnectEmbeddedKeystore = mainnetViewModel::connectEmbeddedKeystoreWallet,
+                                onGenerateSealedKeystore = mainnetViewModel::generateAndActivateKeystoreWallet,
+                                onConnectExternalAddress = mainnetViewModel::connectExternalWalletAddress,
+                                onVerifyEmbeddedOwnership = mainnetViewModel::verifyEmbeddedOwnershipProof,
+                                onVerifyExternalSignature = mainnetViewModel::verifyExternalOwnershipSignature,
+                                onDisconnectWallet = mainnetViewModel::disconnectWallet,
+                                onNavigateRoute = { route ->
+                                    runCatching { navController.navigate(route) { launchSingleTop = true } }
+                                },
+                                onAnalyzeContractTemplate = mainnetViewModel::analyzeContractTemplate,
+                                onStageContractManifest = mainnetViewModel::stageContractDeploymentManifest,
+                                onPostJournalEntry = mainnetViewModel::postUniversalJournalEntry,
+                                onComputeRoyaltySplit = mainnetViewModel::computeSampleRoyaltyWaterfall,
+                                onSchedulePayout = mainnetViewModel::scheduleTreasuryPayout,
+                                onSelectRbacRole = mainnetViewModel::selectRbacRole,
+                                onToggleMfa = mainnetViewModel::setMfaVerified,
+                                onDispatchAgentHandoff = mainnetViewModel::dispatchAgentHandoff,
+                                onSpeedUpPendingTx = mainnetViewModel::prepareSpeedUpForPendingTx,
+                                onCancelPendingTx = mainnetViewModel::prepareCancelForPendingTx,
+                                onRunMuseMissingDocsAudit = mainnetViewModel::runMuseMissingDocsAudit,
+                                onQueueUpgradeTimelock = mainnetViewModel::queueContractUpgradeTimelock,
+                                onRouteScheduledPayout = mainnetViewModel::routeScheduledPayoutToTxEngine,
+                                onStageTokenIssuance = mainnetViewModel::stageIpTokenIssuance,
+                                onStageTokenRedemption = mainnetViewModel::stageIpTokenRedemption,
+                                onCreateCustomAgent = mainnetViewModel::createCustomAiAgent,
+                                onAddDevTask = mainnetViewModel::addDevTask,
+                                onAdvanceDevTask = mainnetViewModel::advanceDevTaskStatus,
+                                onExportRecoverySnapshot = mainnetViewModel::exportDisasterRecoverySnapshot,
+                                onRestoreRecoverySnapshot = mainnetViewModel::restoreLatestDisasterRecoverySnapshot
+                            )
+                        }
+                        composable(ROUTE_WEB3_BROWSER_DRIVE) {
+                            Web3BrowserAndDriveScreen(
+                                state = mainnetState,
+                                onNavigateBack = { navController.popBackStack() },
+                                onNavigateUrl = mainnetViewModel::navigateBrowserTo,
+                                onToggleOriginAddressPermission = mainnetViewModel::toggleOriginAddressPermission,
+                                onRevokeOrigin = mainnetViewModel::revokeOriginPermissions,
+                                onSaveDocument = { title, cat, body ->
+                                    mainnetViewModel.saveEncryptedDriveDocument(title, cat, body)
+                                },
+                                onSaveDocumentWithMetadata = { title, cat, body, ipRecordId, mime ->
+                                    mainnetViewModel.saveEncryptedDriveDocument(title, cat, body, ipRecordId, mime)
+                                },
+                                onOpenDocument = mainnetViewModel::openEncryptedDriveDocument,
+                                onClosePreview = mainnetViewModel::closeDecryptedPreview,
+                                onDeleteDocument = mainnetViewModel::deleteEncryptedDriveDocument,
+                                onCreateBackupBundle = {
+                                    mainnetViewModel.createEncryptedBackupBundle(
+                                        assets = uiState.assets,
+                                        vaultPositions = workbenchState.connector.positions,
+                                        trackedTransactions = uiState.transactions
+                                    )
+                                },
+                                onVerifyDriveIntegrity = mainnetViewModel::verifyDriveBackupIntegrity,
+                                onEnqueueDAppRequest = mainnetViewModel::enqueueDAppBridgeRequest,
+                                onDismissDAppRequest = mainnetViewModel::dismissDAppBridgeRequest,
+                                onInspectAddress = mainnetViewModel::inspectBrowserAddressOrToken,
+                                onInspectErc20Token = mainnetViewModel::inspectBrowserErc20Token,
+                                onValidateWalletConnect = mainnetViewModel::validateWalletConnectPairingUri,
+                                onSelectDriveFolder = mainnetViewModel::setDriveFolderFilter,
+                                onDriveSearchChanged = mainnetViewModel::setDriveSearchQuery,
+                                onSaveDocumentInFolder = mainnetViewModel::saveEncryptedDriveDocumentInFolder
                             )
                         }
                     }

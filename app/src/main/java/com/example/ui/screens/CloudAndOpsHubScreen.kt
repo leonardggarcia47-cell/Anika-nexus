@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
@@ -93,7 +95,9 @@ fun CloudAndOpsHubScreen(
     onOpenAppBuilder: () -> Unit = {},
     onOpenFinancialInstruments: () -> Unit = {},
     onOpenSuperBuild: () -> Unit = {},
-    onOpenRevenueEngine: () -> Unit = {}
+    onOpenRevenueEngine: () -> Unit = {},
+    onOpenMainnetExecution: () -> Unit = {},
+    onOpenWeb3BrowserDrive: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -406,6 +410,44 @@ fun CloudAndOpsHubScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Revenue Engine v1.0 · ANIKA AI Business Automation")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = onOpenMainnetExecution,
+                            colors = ButtonDefaults.buttonColors(containerColor = ElectricVolt),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("btn_hub_mainnet_execution")
+                        ) {
+                            Icon(
+                                Icons.Filled.AccountBalanceWallet,
+                                contentDescription = "Open Base Mainnet Wallet and IP Hub",
+                                tint = Color.Black,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                "Mainnet & IP Hub",
+                                color = Color.Black,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onOpenWeb3BrowserDrive,
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("btn_hub_web3_browser_drive")
+                        ) {
+                            Icon(
+                                Icons.Filled.Language,
+                                contentDescription = "Open Web3 Browser and Nexus Drive",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                "Browser & Drive",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

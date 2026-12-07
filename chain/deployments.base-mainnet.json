@@ -1,0 +1,33 @@
+{
+  "chainId": 8453,
+  "network": "Base Mainnet",
+  "rpcEndpoints": [
+    "https://mainnet.base.org",
+    "https://base.llamarpc.com",
+    "https://base-rpc.publicnode.com"
+  ],
+  "explorer": "https://basescan.org",
+  "contracts": {
+    "AnikaIPCatalog": {
+      "address": "0x94f1A95D6F2C29a4A1Ac98e5Fe25fFd70e8A64bF",
+      "status": "CONFIGURED_REGISTRY_TARGET",
+      "owner": "0x2E85106E70B556bc88dd36131A2650b1bd81dF16"
+    },
+    "AnikaIPLiquidatorConnector": {
+      "address": "",
+      "status": "PENDING_FOUNDRY_DEPLOYMENT",
+      "constructorArgs": {
+        "_ipCatalogAddress": "0x94f1A95D6F2C29a4A1Ac98e5Fe25fFd70e8A64bF",
+        "_vaultAdmin": "0x2E85106E70B556bc88dd36131A2650b1bd81dF16"
+      },
+      "parameters": {
+        "maxLtvBps": 5000,
+        "liquidationLtvBps": 7500,
+        "defaultLoanTermSeconds": 7776000,
+        "repaymentGracePeriodSeconds": 1209600
+      },
+      "abiFile": "AnikaIPLiquidatorConnector.abi.json",
+      "deployCommand": "forge script script/DeployAnikaIPLiquidatorConnector.s.sol:DeployAnikaIPLiquidatorConnector --rpc-url base_mainnet --broadcast --verify"
+    }
+  }
+}
