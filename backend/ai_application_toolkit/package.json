@@ -1,0 +1,25 @@
+{
+  "name": "@anika-nexus/ai-application-toolkit",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Provider-independent TypeScript AI Application Toolkit & Universal Developer Tool Center backend for ANIKA Nexus (Google AI Studio Gemini & Meta Muse). Uses official Vercel AI SDK (ai v7+, https://ai-sdk.dev/) adapter interfaces; excludes third-party ad/click-tracking domains (trygravity.ai).",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/toolkit.test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "optionalDependencies": {
+    "ai": "^7.0.0",
+    "@ai-sdk/google": "^3.0.0",
+    "@ai-sdk/openai": "^3.0.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "@types/node": "^22.0.0"
+  }
+}

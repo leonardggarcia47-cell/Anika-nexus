@@ -1075,7 +1075,8 @@ fun AnikaApp(
                                 onAdvanceDevTask = mainnetViewModel::advanceDevTaskStatus,
                                 onExportRecoverySnapshot = mainnetViewModel::exportDisasterRecoverySnapshot,
                                 onRestoreRecoverySnapshot = mainnetViewModel::restoreLatestDisasterRecoverySnapshot,
-                                socActions = remember(mainnetViewModel) { mainnetViewModel.buildSocActions() }
+                                socActions = remember(mainnetViewModel) { mainnetViewModel.buildSocActions() },
+                                toolCenterActions = remember(mainnetViewModel) { mainnetViewModel.buildToolCenterActions() }
                             )
                         }
                         composable(ROUTE_WEB3_BROWSER_DRIVE) {

@@ -101,7 +101,34 @@ import com.example.wallet.WalletActivationSession
 import com.example.wallet.WalletActivationStatus
 import com.example.wallet.WalletConnectionMode
 import com.example.wallet.WalletManager
+import android.util.Log
+import com.example.domain.AiCodeAndCoordinatorEngine
+import com.example.domain.BuildFileConflict
+import com.example.domain.BuildHistoryRecord
+import com.example.domain.CodeValidationReport
+import com.example.domain.CoordinatedBuildTaskRecord
+import com.example.domain.CoordinatorTaskStatus
+import com.example.domain.KnowledgeAccessScope
+import com.example.domain.RagKnowledgeDocument
+import com.example.domain.RagRetrievalCitation
+import com.example.domain.SharedBuilderIdentity
+import com.example.domain.StructuredValidationResult
+import com.example.domain.ToolCallStatus
+import com.example.domain.ToolExecutionLogEntry
+import com.example.domain.UniversalDevToolCenterEngine
+import com.example.domain.VersionDiffResult
+import com.example.domain.WorkshopLanguage
+import com.example.network.AiToolkitBackendClient
+import com.example.network.RemoteToolkitContractSummary
+import com.example.ui.screens.GeminiFailoverHelper
+import com.example.util.NexusToolCenterSnapshot
+import com.example.util.NexusToolCenterStore
+import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.ThinkingLevel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -161,6 +188,34 @@ data class SocUiActions(
     val onClearMarketplaceKey: () -> Unit = {},
     val onMarketplaceRunContractCheck: (String, String) -> Unit = { _, _ -> },
     val onMarketplaceFetchUsage: () -> Unit = {}
+)
+
+enum class AiStreamStatus {
+    IDLE,
+    LOADING,
+    STREAMING,
+    SUCCESS,
+    ERROR
+}
+
+data class ToolCenterUiActions(
+    val onStreamGeminiPrompt: (String, Boolean) -> Unit = { _, _ -> },
+    val onCancelAiStream: () -> Unit = {},
+    val onClearAiStream: () -> Unit = {},
+    val onStreamRemoteBackend: (String, Boolean) -> Unit = { _, _ -> },
+    val onExecuteTool: (String, String, SharedBuilderIdentity) -> Unit = { _, _, _ -> },
+    val onReviewToolApproval: (String, Boolean) -> Unit = { _, _ -> },
+    val onGenerateStructuredGemini: (String, String) -> Unit = { _, _ -> },
+    val onValidateStructuredJson: (String, String) -> Unit = { _, _ -> },
+    val onIngestRagDocument: (String, String, String, KnowledgeAccessScope, String, SharedBuilderIdentity) -> Unit = { _, _, _, _, _, _ -> },
+    val onQueryRag: (String) -> Unit = {},
+    val onValidateWorkshopCode: (WorkshopLanguage, String) -> Unit = { _, _ -> },
+    val onCreateCoordinatorTask: (String, String, SharedBuilderIdentity, String, String, String) -> Unit = { _, _, _, _, _, _ -> },
+    val onAdvanceCoordinatorTask: (String) -> Unit = {},
+    val onCompareVersions: (String, String, String) -> Unit = { _, _, _ -> },
+    val onSaveToolkitBackendConfig: (String, String) -> Unit = { _, _ -> },
+    val onClearToolkitApiKey: () -> Unit = {},
+    val onTestToolkitBackendContract: () -> Unit = {}
 )
 
 data class MainnetExecutionUiState(
@@ -257,7 +312,30 @@ data class MainnetExecutionUiState(
     val socMarketplaceBaseUrl: String = "",
     val socMarketplaceKeyConfigured: Boolean = false,
     val socMarketplaceUsage: MarketplaceUsageSummary? = null,
-    val socLastMarketplaceResult: MarketplaceAssessmentResponse? = null
+    val socLastMarketplaceResult: MarketplaceAssessmentResponse? = null,
+    // Universal Developer Tool Center & AI Application Toolkit (Expansion 3.0)
+    val tcStreamStatus: AiStreamStatus = AiStreamStatus.IDLE,
+    val tcActiveModelName: String = GeminiFailoverHelper.PRIMARY_MODEL,
+    val tcStreamedText: String = "",
+    val tcStreamError: String? = null,
+    val tcStreamCitations: List<RagRetrievalCitation> = emptyList(),
+    val tcToolLogs: List<ToolExecutionLogEntry> = emptyList(),
+    val tcLastStructuredResult: StructuredValidationResult? = null,
+    val tcStructuredJsonOutput: String = "",
+    val tcStructuredBusy: Boolean = false,
+    val tcKnowledgeDocs: List<RagKnowledgeDocument> = UniversalDevToolCenterEngine.defaultKnowledgeDocuments(),
+    val tcRagResults: List<RagRetrievalCitation> = emptyList(),
+    val tcLastCodeValidation: CodeValidationReport? = null,
+    val tcCoordinatorTasks: List<CoordinatedBuildTaskRecord> = AiCodeAndCoordinatorEngine.defaultCoordinatorTasks(),
+    val tcBuildHistory: List<BuildHistoryRecord> = emptyList(),
+    val tcBuildConflicts: List<BuildFileConflict> = emptyList(),
+    val tcLastDiff: VersionDiffResult? = null,
+    val tcBackendUrl: String = "",
+    val tcBackendKeyConfigured: Boolean = false,
+    val tcBackendContract: RemoteToolkitContractSummary? = null,
+    val tcBusy: Boolean = false,
+    val tcStatusMessage: String? = null,
+    val tcErrorMessage: String? = null
 )
 
 class MainnetExecutionViewModel(application: Application) : AndroidViewModel(application) {
@@ -267,8 +345,18 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
     private val driveManager = AnikaEncryptedDriveManager(application)
     private val opsStore = NexusOperationalStateStore(application)
     private val securityStore = NexusSecurityDatabaseStore(application)
+    private val toolCenterStore = NexusToolCenterStore(application)
     private val localWallet = WalletManager(BaseNetworkEnvironment.BASE_MAINNET.primaryRpcUrl)
     private val bridgeRateLimiter = SlidingWindowRateLimiter(maxRequests = 30, windowMillis = 60_000L)
+
+    // Lazily initialized Firebase AI Logic models with split-timeout failover (App Check attested)
+    private val tcPrimaryTextModel by lazy {
+        GeminiFailoverHelper.createTextModel(GeminiFailoverHelper.PRIMARY_MODEL, ThinkingLevel.LOW)
+    }
+    private val tcFallbackTextModel by lazy {
+        GeminiFailoverHelper.createTextModel(GeminiFailoverHelper.FALLBACK_MODEL, ThinkingLevel.MINIMAL)
+    }
+    private var aiStreamJob: Job? = null
 
     private var signedRawTxCache: String? = null // Held strictly in-memory for the active draft only
 
@@ -279,11 +367,12 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
         refreshDriveDocuments()
         loadOperationalState()
         loadSecurityDatabaseState()
+        loadToolCenterState()
         loadKeystoreSignerPresence()
         recordMuseAudit(
             action = "ENGINE_INIT",
             classification = "IMPLEMENTED",
-            summary = "Base Mainnet (Chain ID 8453) execution engine & Security Operations Center initialized. Policy: 0.05 ETH/tx · 0.10 ETH/24h. Non-autonomous mode active."
+            summary = "Base Mainnet (Chain ID 8453) execution engine, Security SOC & Universal Developer Tool Center (v3.0.0) initialized. Policy: 0.05 ETH/tx · 0.10 ETH/24h. Non-autonomous mode active."
         )
     }
 
@@ -3378,8 +3467,608 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
         }
     }
 
+    // ==================== UNIVERSAL DEVELOPER TOOL CENTER (EXPANSION 3.0) ====================
+
+    fun buildToolCenterActions(): ToolCenterUiActions = ToolCenterUiActions(
+        onStreamGeminiPrompt = ::streamToolCenterPrompt,
+        onCancelAiStream = ::cancelToolCenterStream,
+        onClearAiStream = ::clearToolCenterStream,
+        onStreamRemoteBackend = ::streamToolCenterRemoteSse,
+        onExecuteTool = ::executeUniversalTool,
+        onReviewToolApproval = ::reviewUniversalToolApproval,
+        onGenerateStructuredGemini = ::generateStructuredOutputGemini,
+        onValidateStructuredJson = ::validateStructuredOutputLocal,
+        onIngestRagDocument = ::ingestToolCenterRagDocument,
+        onQueryRag = ::queryToolCenterRag,
+        onValidateWorkshopCode = ::validateToolCenterWorkshopCode,
+        onCreateCoordinatorTask = ::createCoordinatorBuildTask,
+        onAdvanceCoordinatorTask = ::advanceCoordinatorBuildTask,
+        onCompareVersions = ::compareCoordinatorCodeVersions,
+        onSaveToolkitBackendConfig = ::saveToolkitBackendConfig,
+        onClearToolkitApiKey = ::clearToolkitBackendApiKey,
+        onTestToolkitBackendContract = ::verifyToolkitBackendContract
+    )
+
+    private fun loadToolCenterState() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val hasKey = toolCenterStore.hasApiKey()
+            toolCenterStore.load().onSuccess { snap ->
+                _state.update { cur ->
+                    if (snap == null) {
+                        cur.copy(
+                            tcBackendKeyConfigured = hasKey,
+                            tcBuildConflicts = AiCodeAndCoordinatorEngine.detectBuildConflicts(cur.tcCoordinatorTasks)
+                        )
+                    } else {
+                        cur.copy(
+                            tcKnowledgeDocs = snap.knowledgeDocs,
+                            tcToolLogs = snap.toolLogs,
+                            tcCoordinatorTasks = snap.coordinatorTasks,
+                            tcBuildHistory = snap.buildHistory,
+                            tcBuildConflicts = AiCodeAndCoordinatorEngine.detectBuildConflicts(snap.coordinatorTasks),
+                            tcBackendUrl = snap.toolkitBackendUrl,
+                            tcBackendKeyConfigured = hasKey
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                Log.e("ToolCenterStore", "Failed to load sealed tool center snapshot", err)
+                _state.update { it.copy(tcBackendKeyConfigured = hasKey) }
+            }
+        }
+    }
+
+    private fun persistToolCenterState() {
+        val snap = _state.value.let { s ->
+            NexusToolCenterSnapshot(
+                savedAtMillis = System.currentTimeMillis(),
+                knowledgeDocs = s.tcKnowledgeDocs,
+                toolLogs = s.tcToolLogs.take(100),
+                coordinatorTasks = s.tcCoordinatorTasks,
+                buildHistory = s.tcBuildHistory.take(100),
+                toolkitBackendUrl = s.tcBackendUrl
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            toolCenterStore.save(snap).onFailure { err ->
+                Log.e("ToolCenterStore", "Failed to persist sealed tool center snapshot", err)
+            }
+        }
+    }
+
+    fun streamToolCenterPrompt(rawPrompt: String, useRag: Boolean) {
+        val cleanPrompt = rawPrompt.trim()
+        if (cleanPrompt.isEmpty()) {
+            _state.update { it.copy(tcStreamError = "Enter a prompt before streaming.") }
+            return
+        }
+        aiStreamJob?.cancel()
+        val snap = _state.value
+        val citations = if (useRag) {
+            UniversalDevToolCenterEngine.queryKnowledgeBase(
+                documents = snap.tcKnowledgeDocs,
+                query = cleanPrompt,
+                callerRole = snap.activeRole,
+                mfaVerified = snap.mfaVerified,
+                topK = 4
+            )
+        } else {
+            emptyList()
+        }
+        val groundedPrompt = UniversalDevToolCenterEngine.buildGroundedPrompt(cleanPrompt, citations)
+        _state.update {
+            it.copy(
+                tcStreamStatus = AiStreamStatus.LOADING,
+                tcActiveModelName = GeminiFailoverHelper.PRIMARY_MODEL,
+                tcStreamedText = "",
+                tcStreamError = null,
+                tcStreamCitations = citations,
+                tcErrorMessage = null
+            )
+        }
+        aiStreamJob = viewModelScope.launch {
+            try {
+                val (finalText, usedModel) = GeminiFailoverHelper.streamText(
+                    primary = tcPrimaryTextModel,
+                    fallback = tcFallbackTextModel,
+                    prompt = groundedPrompt
+                ) { accumulated, modelName ->
+                    _state.update {
+                        it.copy(
+                            tcStreamStatus = AiStreamStatus.STREAMING,
+                            tcActiveModelName = modelName,
+                            tcStreamedText = accumulated
+                        )
+                    }
+                }
+                _state.update {
+                    it.copy(
+                        tcStreamStatus = AiStreamStatus.SUCCESS,
+                        tcActiveModelName = usedModel,
+                        tcStreamedText = finalText.ifEmpty { it.tcStreamedText },
+                        tcStatusMessage = "Stream completed via $usedModel (${citations.size} RAG citation(s))."
+                    )
+                }
+            } catch (e: TimeoutCancellationException) {
+                Log.e("ToolCenterAI", "AI stream timed out across primary and fallback models", e)
+                _state.update {
+                    it.copy(
+                        tcStreamStatus = AiStreamStatus.ERROR,
+                        tcStreamError = "Request timed out on both ${GeminiFailoverHelper.PRIMARY_MODEL} and ${GeminiFailoverHelper.FALLBACK_MODEL}. Check connectivity and retry."
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("ToolCenterAI", "Firebase AI Logic stream failed", e)
+                _state.update {
+                    it.copy(
+                        tcStreamStatus = AiStreamStatus.ERROR,
+                        tcStreamError = e.message ?: "Live AI streaming failed."
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelToolCenterStream() {
+        aiStreamJob?.cancel()
+        aiStreamJob = null
+        _state.update {
+            it.copy(
+                tcStreamStatus = if (it.tcStreamedText.isNotEmpty()) AiStreamStatus.SUCCESS else AiStreamStatus.IDLE,
+                tcStatusMessage = "AI stream stopped by user."
+            )
+        }
+    }
+
+    fun clearToolCenterStream() {
+        aiStreamJob?.cancel()
+        aiStreamJob = null
+        _state.update {
+            it.copy(
+                tcStreamStatus = AiStreamStatus.IDLE,
+                tcStreamedText = "",
+                tcStreamError = null,
+                tcStreamCitations = emptyList()
+            )
+        }
+    }
+
+    fun streamToolCenterRemoteSse(rawPrompt: String, useRag: Boolean) {
+        val url = _state.value.tcBackendUrl
+        val prompt = rawPrompt.trim()
+        if (prompt.isEmpty()) return
+        aiStreamJob?.cancel()
+        _state.update {
+            it.copy(
+                tcStreamStatus = AiStreamStatus.LOADING,
+                tcActiveModelName = "remote-sse",
+                tcStreamedText = "",
+                tcStreamError = null
+            )
+        }
+        aiStreamJob = viewModelScope.launch(Dispatchers.IO) {
+            val apiKey = toolCenterStore.readApiKeyInternal()
+            val buf = StringBuilder()
+            AiToolkitBackendClient.streamRemotePrompt(url, apiKey, prompt, useRag) { frame ->
+                buf.append("[${frame.event}] ${frame.dataJson}\n")
+                _state.update {
+                    it.copy(
+                        tcStreamStatus = AiStreamStatus.STREAMING,
+                        tcStreamedText = buf.toString()
+                    )
+                }
+            }.fold(
+                onSuccess = { frameCount ->
+                    _state.update {
+                        it.copy(
+                            tcStreamStatus = AiStreamStatus.SUCCESS,
+                            tcStatusMessage = "Received $frameCount SSE frame(s) from remote AI Toolkit backend."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _state.update {
+                        it.copy(
+                            tcStreamStatus = AiStreamStatus.ERROR,
+                            tcStreamError = err.message ?: "Remote SSE stream failed."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun executeUniversalTool(toolName: String, rawArgsJson: String, callerBuilder: SharedBuilderIdentity) {
+        val s = _state.value
+        val logEntry = UniversalDevToolCenterEngine.executeRegisteredTool(
+            toolName = toolName,
+            rawArgsJson = rawArgsJson,
+            callerBuilder = callerBuilder,
+            callerRole = s.activeRole,
+            mfaVerified = s.mfaVerified,
+            knowledgeDocs = s.tcKnowledgeDocs,
+            coordinatorTasks = s.tcCoordinatorTasks
+        )
+        _state.update {
+            it.copy(
+                tcToolLogs = listOf(logEntry) + it.tcToolLogs.take(99),
+                tcStatusMessage = "${logEntry.toolName}: ${logEntry.status.label}",
+                tcErrorMessage = if (logEntry.status == ToolCallStatus.DENIED_PERMISSION || logEntry.status == ToolCallStatus.INVALID_INPUT) {
+                    logEntry.outputSummary
+                } else {
+                    null
+                }
+            )
+        }
+        recordMuseAudit(
+            action = "TOOL_CALL_${logEntry.status.name}",
+            classification = if (logEntry.status == ToolCallStatus.PENDING_FOUNDER_APPROVAL) "APPROVAL_REQUIRED" else "IMPLEMENTED",
+            summary = "${callerBuilder.label} invoked $toolName -> ${logEntry.outputSummary.take(140)}"
+        )
+        persistToolCenterState()
+    }
+
+    fun reviewUniversalToolApproval(logId: String, approve: Boolean) {
+        val s = _state.value
+        val target = s.tcToolLogs.firstOrNull { it.logId == logId } ?: return
+        UniversalDevToolCenterEngine.reviewPrivilegedToolCall(
+            entry = target,
+            approve = approve,
+            reviewerIdentity = SharedBuilderIdentity.FOUNDER_HUMAN,
+            reviewerRole = s.activeRole,
+            mfaVerified = s.mfaVerified,
+            reviewerLabel = "Founder Admin (${s.activeRole.label} + MFA)"
+        ).fold(
+            onSuccess = { updated ->
+                _state.update { cur ->
+                    cur.copy(
+                        tcToolLogs = cur.tcToolLogs.map { if (it.logId == logId) updated else it },
+                        tcStatusMessage = updated.outputSummary,
+                        tcErrorMessage = null
+                    )
+                }
+                recordMuseAudit(
+                    action = if (approve) "TOOL_APPROVAL_GRANTED" else "TOOL_APPROVAL_REJECTED",
+                    classification = "GOVERNANCE",
+                    summary = updated.outputSummary
+                )
+                persistToolCenterState()
+            },
+            onFailure = { err ->
+                _state.update { it.copy(tcErrorMessage = err.message ?: "Approval denied.") }
+            }
+        )
+    }
+
+    private fun buildFirebaseSchema(schemaId: String): Schema = when (schemaId) {
+        "ip_asset_summary" -> Schema.obj(
+            properties = mapOf(
+                "assetId" to Schema.string(description = "Unique ANIKA IP identifier e.g. IP-GARCIA-001"),
+                "title" to Schema.string(description = "Human-readable title of the IP asset"),
+                "category" to Schema.enumeration(
+                    values = listOf("MUSIC_MASTER", "COMPOSITION", "SOFTWARE", "PATENT", "TRADEMARK", "TOKENIZED_NFT"),
+                    description = "IP registry asset category"
+                ),
+                "valuationBasis" to Schema.enumeration(
+                    values = listOf("OWNER_DEFINED", "INDEPENDENT_APPRAISAL", "UNAPPRAISED"),
+                    description = "Keep owner-defined vs independent appraisal strictly separated"
+                ),
+                "estimatedUsd" to Schema.double(description = "Non-negative estimated USD value"),
+                "ownerWallet" to Schema.string(description = "Checksummed 0x Base Mainnet wallet address (42 chars)")
+            ),
+            optionalProperties = listOf("estimatedUsd")
+        )
+        "security_audit_brief" -> Schema.obj(
+            properties = mapOf(
+                "targetName" to Schema.string(description = "Contract or module name inspected"),
+                "severity" to Schema.enumeration(
+                    values = listOf("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"),
+                    description = "Highest observed severity"
+                ),
+                "passedGate" to Schema.boolean(description = "Whether automated security gate passed"),
+                "findings" to Schema.array(
+                    items = Schema.string(description = "Concise automated finding description"),
+                    description = "List of concise findings"
+                )
+            )
+        )
+        else -> Schema.obj(
+            properties = mapOf(
+                "contractName" to Schema.string(description = "Solidity contract name"),
+                "standard" to Schema.enumeration(
+                    values = listOf("ERC-20", "ERC-721", "ERC-1155"),
+                    description = "Token standard"
+                ),
+                "chainId" to Schema.integer(description = "Must always be 8453 for Base Mainnet"),
+                "accessControl" to Schema.enumeration(
+                    values = listOf("Ownable", "AccessControl", "Timelock"),
+                    description = "Access control pattern"
+                ),
+                "royaltyBps" to Schema.integer(description = "Royalty in basis points between 0 and 2500")
+            )
+        )
+    }
+
+    fun generateStructuredOutputGemini(schemaId: String, userPrompt: String) {
+        val def = UniversalDevToolCenterEngine.BUILTIN_SCHEMAS.firstOrNull { it.id == schemaId } ?: return
+        val fbSchema = buildFirebaseSchema(schemaId)
+        val grounded = "Return strictly valid JSON for schema '${def.id}' (${def.description}). " +
+            "For Base Mainnet use chainId 8453; for ownerWallet use ${AnikaConstants.FOUNDER_WALLET_ADDRESS}.\n\nUSER REQUEST: ${userPrompt.trim()}"
+        _state.update { it.copy(tcStructuredBusy = true, tcErrorMessage = null) }
+        viewModelScope.launch {
+            try {
+                val primary = GeminiFailoverHelper.createJsonModel(
+                    modelName = GeminiFailoverHelper.PRIMARY_MODEL,
+                    level = ThinkingLevel.LOW,
+                    schema = fbSchema,
+                    maxTokens = 4096
+                )
+                val fallback = GeminiFailoverHelper.createJsonModel(
+                    modelName = GeminiFailoverHelper.FALLBACK_MODEL,
+                    level = ThinkingLevel.MINIMAL,
+                    schema = fbSchema,
+                    maxTokens = 4096
+                )
+                val (rawJson, usedModel) = GeminiFailoverHelper.runWithFallback(primary, fallback) { model, name ->
+                    val sb = StringBuilder()
+                    model.generateContentStream(grounded).collect { chunk ->
+                        val t = chunk.text
+                        if (!t.isNullOrEmpty()) sb.append(t)
+                    }
+                    sb.toString() to name
+                }
+                val validation = UniversalDevToolCenterEngine.validateStructuredJson(def, rawJson)
+                _state.update {
+                    it.copy(
+                        tcStructuredBusy = false,
+                        tcStructuredJsonOutput = rawJson,
+                        tcLastStructuredResult = validation,
+                        tcStatusMessage = "Generated & validated '$schemaId' via $usedModel (valid=${validation.valid}).",
+                        tcErrorMessage = if (validation.valid) null else "Schema check flagged ${validation.errors.size} issue(s)."
+                    )
+                }
+            } catch (e: TimeoutCancellationException) {
+                Log.e("ToolCenterAI", "Structured output timed out", e)
+                _state.update { it.copy(tcStructuredBusy = false, tcErrorMessage = "Structured generation timed out. Please retry.") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("ToolCenterAI", "Structured output failed", e)
+                _state.update { it.copy(tcStructuredBusy = false, tcErrorMessage = e.message ?: "Structured Gemini call failed.") }
+            }
+        }
+    }
+
+    fun validateStructuredOutputLocal(schemaId: String, rawJson: String) {
+        val def = UniversalDevToolCenterEngine.BUILTIN_SCHEMAS.firstOrNull { it.id == schemaId } ?: return
+        val res = UniversalDevToolCenterEngine.validateStructuredJson(def, rawJson)
+        _state.update {
+            it.copy(
+                tcStructuredJsonOutput = rawJson,
+                tcLastStructuredResult = res,
+                tcStatusMessage = if (res.valid) "Schema '${def.id}' VALID (sha=${res.payloadSha256.take(12)}…)." else null,
+                tcErrorMessage = if (res.valid) null else "Schema '${def.id}' rejected: ${res.errors.firstOrNull().orEmpty()}"
+            )
+        }
+    }
+
+    fun ingestToolCenterRagDocument(
+        title: String,
+        content: String,
+        sourceUri: String,
+        scope: KnowledgeAccessScope,
+        tagsCsv: String,
+        builder: SharedBuilderIdentity
+    ) {
+        val s = _state.value
+        val tags = tagsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        UniversalDevToolCenterEngine.ingestKnowledgeDocument(
+            title = title,
+            content = content,
+            sourceUri = sourceUri,
+            scope = scope,
+            tags = tags,
+            callerBuilder = builder,
+            callerRole = s.activeRole,
+            mfaVerified = s.mfaVerified
+        ).fold(
+            onSuccess = { doc ->
+                _state.update {
+                    it.copy(
+                        tcKnowledgeDocs = listOf(doc) + it.tcKnowledgeDocs,
+                        tcStatusMessage = "Indexed '${doc.title}' (${doc.accessScope.label}, sha=${doc.contentSha256.take(12)}…).",
+                        tcErrorMessage = null
+                    )
+                }
+                persistToolCenterState()
+            },
+            onFailure = { err ->
+                _state.update { it.copy(tcErrorMessage = err.message ?: "Failed to ingest document.") }
+            }
+        )
+    }
+
+    fun queryToolCenterRag(query: String) {
+        val s = _state.value
+        val hits = UniversalDevToolCenterEngine.queryKnowledgeBase(
+            documents = s.tcKnowledgeDocs,
+            query = query,
+            callerRole = s.activeRole,
+            mfaVerified = s.mfaVerified,
+            topK = 5
+        )
+        _state.update {
+            it.copy(
+                tcRagResults = hits,
+                tcStatusMessage = "RAG retrieved ${hits.size} citation(s) permitted for ${s.activeRole.label}.",
+                tcErrorMessage = null
+            )
+        }
+    }
+
+    fun validateToolCenterWorkshopCode(language: WorkshopLanguage, source: String) {
+        val report = AiCodeAndCoordinatorEngine.validateWorkshopCode(language, source)
+        _state.update {
+            it.copy(
+                tcLastCodeValidation = report,
+                tcStatusMessage = if (report.passed) "${language.label} validation PASSED (${report.findings.size} notice(s))." else null,
+                tcErrorMessage = if (report.passed) null else "${language.label} validation BLOCKED (${report.findings.size} finding(s))."
+            )
+        }
+    }
+
+    fun createCoordinatorBuildTask(
+        title: String,
+        moduleName: String,
+        builder: SharedBuilderIdentity,
+        versionTag: String,
+        filesCsv: String,
+        specSummary: String
+    ) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.length < 2) return
+        val now = System.currentTimeMillis()
+        val files = filesCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val taskId = "TSK-${now % 1_000_000}"
+        val newTask = CoordinatedBuildTaskRecord(
+            taskId = taskId,
+            title = cleanTitle,
+            moduleName = moduleName.trim().ifBlank { "core" },
+            assignedBuilder = builder,
+            versionTag = versionTag.trim().ifBlank { "3.0.1" },
+            status = CoordinatorTaskStatus.IN_PROGRESS,
+            touchedFiles = files,
+            specSummary = specSummary.trim(),
+            updatedAtMillis = now
+        )
+        val updatedList = listOf(newTask) + _state.value.tcCoordinatorTasks
+        val conflicts = AiCodeAndCoordinatorEngine.detectBuildConflicts(updatedList)
+        val historyEntry = BuildHistoryRecord(
+            entryId = "HIST-${now % 1_000_000}",
+            taskId = taskId,
+            builder = builder,
+            versionTag = newTask.versionTag,
+            changeSummary = "Registered task '${newTask.title}' (${files.size} file(s))",
+            contentSha256 = UniversalDevToolCenterEngine.sha256Hex("$taskId|$cleanTitle|${files.joinToString(",")}"),
+            timestampMillis = now
+        )
+        _state.update {
+            it.copy(
+                tcCoordinatorTasks = updatedList,
+                tcBuildHistory = listOf(historyEntry) + it.tcBuildHistory.take(99),
+                tcBuildConflicts = conflicts,
+                tcStatusMessage = "Registered $taskId for ${builder.label}.",
+                tcErrorMessage = if (conflicts.isNotEmpty()) "Warning: ${conflicts.size} overlapping file conflict(s) detected." else null
+            )
+        }
+        persistToolCenterState()
+    }
+
+    fun advanceCoordinatorBuildTask(taskId: String) {
+        val updated = _state.value.tcCoordinatorTasks.map { t ->
+            if (t.taskId != taskId) t else {
+                val next = when (t.status) {
+                    CoordinatorTaskStatus.SPEC_DRAFT -> CoordinatorTaskStatus.IN_PROGRESS
+                    CoordinatorTaskStatus.IN_PROGRESS, CoordinatorTaskStatus.BLOCKED_CONFLICT -> CoordinatorTaskStatus.IN_REVIEW
+                    CoordinatorTaskStatus.IN_REVIEW -> CoordinatorTaskStatus.VERIFIED
+                    CoordinatorTaskStatus.VERIFIED -> CoordinatorTaskStatus.DEPLOYED
+                    CoordinatorTaskStatus.DEPLOYED -> CoordinatorTaskStatus.DEPLOYED
+                }
+                t.copy(status = next, updatedAtMillis = System.currentTimeMillis())
+            }
+        }
+        val conflicts = AiCodeAndCoordinatorEngine.detectBuildConflicts(updated)
+        _state.update {
+            it.copy(
+                tcCoordinatorTasks = updated,
+                tcBuildConflicts = conflicts,
+                tcStatusMessage = "Updated task $taskId · active conflicts: ${conflicts.size}."
+            )
+        }
+        persistToolCenterState()
+    }
+
+    fun compareCoordinatorCodeVersions(beforeText: String, afterText: String, label: String) {
+        val diff = AiCodeAndCoordinatorEngine.compareCodeVersions(beforeText, afterText, label)
+        _state.update {
+            it.copy(
+                tcLastDiff = diff,
+                tcStatusMessage = "Diff computed (+${diff.linesAdded} / -${diff.linesRemoved})."
+            )
+        }
+    }
+
+    fun saveToolkitBackendConfig(rawUrl: String, rawApiKey: String) {
+        val cleanUrl = if (rawUrl.trim().isEmpty()) {
+            ""
+        } else {
+            AiToolkitBackendClient.validateBaseUrl(rawUrl).getOrElse { err ->
+                _state.update { it.copy(tcErrorMessage = err.message ?: "Invalid HTTPS backend URL.") }
+                return
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            if (rawApiKey.trim().isNotEmpty()) {
+                toolCenterStore.saveApiKey(rawApiKey).onFailure { err ->
+                    _state.update { it.copy(tcErrorMessage = err.message ?: "Failed to seal API key.") }
+                    return@launch
+                }
+            }
+            val hasKey = toolCenterStore.hasApiKey()
+            _state.update {
+                it.copy(
+                    tcBackendUrl = cleanUrl,
+                    tcBackendKeyConfigured = hasKey,
+                    tcStatusMessage = "AI Toolkit backend config saved (key sealed=$hasKey).",
+                    tcErrorMessage = null
+                )
+            }
+            persistToolCenterState()
+        }
+    }
+
+    fun clearToolkitBackendApiKey() {
+        viewModelScope.launch(Dispatchers.IO) {
+            toolCenterStore.clearApiKey()
+            _state.update {
+                it.copy(
+                    tcBackendKeyConfigured = false,
+                    tcBackendContract = null,
+                    tcStatusMessage = "Cleared sealed AI Toolkit X-API-Key from Keystore."
+                )
+            }
+        }
+    }
+
+    fun verifyToolkitBackendContract() {
+        val url = _state.value.tcBackendUrl
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(tcBusy = true, tcErrorMessage = null) }
+            val key = toolCenterStore.readApiKeyInternal()
+            AiToolkitBackendClient.fetchSharedContract(url, key).fold(
+                onSuccess = { summary ->
+                    _state.update {
+                        it.copy(
+                            tcBusy = false,
+                            tcBackendContract = summary,
+                            tcStatusMessage = summary.detail,
+                            tcErrorMessage = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(tcBusy = false, tcErrorMessage = err.message ?: "Contract verification failed.") }
+                }
+            )
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        aiStreamJob?.cancel()
+        aiStreamJob = null
         signedRawTxCache = null
         localWallet.shutdown()
     }

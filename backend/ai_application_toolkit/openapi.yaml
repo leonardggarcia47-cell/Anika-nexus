@@ -1,0 +1,222 @@
+openapi: 3.1.0
+info:
+  title: ANIKA Nexus AI Application Toolkit & Universal Tool Center API
+  version: 3.0.0
+  description: >
+    Shared versioned AI engineering API consumed by both Google AI Studio Gemini and
+    Meta Muse. Provides SSE streaming, permission-gated tool calling with Founder+MFA
+    approval for privileged actions, JSON schema validation & extraction, permission-aware
+    RAG indexing/retrieval, TypeScript AI SDK v7+ code generation, and Universal Build
+    Coordinator task/version/conflict management. Excludes third-party ad network
+    domains (trygravity.ai).
+servers:
+  - url: https://ai-toolkit.anikanexus.example
+    description: Self-hosted TLS-terminating deployment placeholder
+components:
+  securitySchemes:
+    TenantApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    AdminKey:
+      type: apiKey
+      in: header
+      name: X-Admin-Key
+      description: Read strictly from ANIKA_TOOLKIT_ADMIN_KEY environment variable.
+paths:
+  /v1/health:
+    get:
+      summary: Minimal public liveness probe
+      responses:
+        '200':
+          description: Service is running
+  /v1/contract:
+    get:
+      summary: Fetch versioned v3.0.0 shared Muse & Gemini contract + provider verification record
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Shared integration contract
+  /v1/admin/tenants:
+    post:
+      summary: Create tenant and issue initial scrypt-hashed API key (plaintext returned once)
+      security:
+        - AdminKey: []
+      responses:
+        '201':
+          description: Tenant created
+        '503':
+          description: ANIKA_TOOLKIT_ADMIN_KEY not configured
+  /v1/admin/tenants/{tenant_id}/keys:
+    post:
+      summary: Issue an additional role-scoped API key (PUBLIC, BUILDER, or FOUNDER_ADMIN)
+      security:
+        - AdminKey: []
+      parameters:
+        - name: tenant_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Key minted
+  /v1/admin/keys/{key_id}/revoke:
+    post:
+      summary: Revoke an API key immediately
+      security:
+        - AdminKey: []
+      parameters:
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Key revoked
+  /v1/ai/stream:
+    post:
+      summary: Stream incremental Server-Sent Events (text/event-stream) with optional RAG citations
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: SSE stream (status, delta, citation, done, error events)
+  /v1/tools:
+    get:
+      summary: List shared registered tools and permission requirements
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Tool registry
+  /v1/tools/execute:
+    post:
+      summary: Execute a registered tool with permission validation (queues privileged tools for Founder+MFA)
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Tool executed
+        '202':
+          description: Queued pending explicit human Founder+MFA approval
+        '403':
+          description: Role lacks permission
+  /v1/tools/approvals/{log_id}:
+    post:
+      summary: Approve or reject a queued privileged tool call (requires FOUNDER_ADMIN + MFA; rejects AI callers)
+      security:
+        - TenantApiKey: []
+      parameters:
+        - name: log_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Approval applied
+        '403':
+          description: Autonomous agent or non-Founder caller blocked
+  /v1/tools/logs:
+    get:
+      summary: List tenant-scoped tool execution audit logs
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Execution logs
+  /v1/schemas:
+    get:
+      summary: List built-in structured output JSON schemas
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Schema catalog
+  /v1/structured/validate:
+    post:
+      summary: Validate & extract typed JSON output against a named or custom JSON schema
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Validation result with typed payload or field-level errors
+  /v1/rag/documents:
+    post:
+      summary: Ingest and chunk a document with permission scope (PUBLIC, BUILDER, FOUNDER_ONLY)
+      security:
+        - TenantApiKey: []
+      responses:
+        '201':
+          description: Document indexed
+    get:
+      summary: List documents accessible to the caller's role
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Role-filtered document inventory
+  /v1/rag/query:
+    post:
+      summary: Permission-aware TF-IDF cosine semantic search returning ranked chunks and source citations
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Retrieved context and citations
+  /v1/sdk/generate:
+    post:
+      summary: Generate official Vercel AI SDK v7+ TypeScript adapter snippets (zero legacy or ad-tracker code)
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Generated TypeScript source and validation report
+  /v1/coordinator/tasks:
+    get:
+      summary: List shared Universal Build Coordinator tasks for Gemini and Muse
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Task list
+    post:
+      summary: Create a coordinated task and detect overlapping active file locks
+      security:
+        - TenantApiKey: []
+      responses:
+        '201':
+          description: Task created with conflict analysis
+  /v1/coordinator/tasks/{task_id}/transition:
+    post:
+      summary: Update task status/version and append immutable build_history record
+      security:
+        - TenantApiKey: []
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Task transitioned
+  /v1/coordinator/diff:
+    post:
+      summary: Compare two source versions and return a unified line-level diff + SHA-256 hashes
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Diff output
+  /v1/coordinator/conflicts:
+    get:
+      summary: Detect active file-path overlaps between concurrent Gemini and Muse tasks
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Active conflicts

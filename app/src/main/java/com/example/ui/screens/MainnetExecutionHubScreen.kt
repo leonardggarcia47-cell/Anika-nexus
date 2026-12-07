@@ -76,6 +76,7 @@ import com.example.domain.TxStageOutcome
 import com.example.domain.VaultCollateralState
 import com.example.ui.MainnetExecutionUiState
 import com.example.ui.SocUiActions
+import com.example.ui.ToolCenterUiActions
 import com.example.domain.NexusRole
 import com.example.domain.PrivilegedAction
 import com.example.domain.SmartContractTemplate
@@ -90,6 +91,7 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.StatusTone
 import com.example.ui.components.TerminalCard
 import com.example.ui.components.UniversalLedgerAndTreasuryTab
+import com.example.ui.components.UniversalToolCenterTab
 import com.example.ui.components.WalletActivationTab
 import com.example.ui.components.formatUsd
 import com.example.util.DriveDocumentCategory
@@ -142,7 +144,8 @@ fun MainnetExecutionHubScreen(
     onAdvanceDevTask: (String) -> Unit = {},
     onExportRecoverySnapshot: () -> Unit = {},
     onRestoreRecoverySnapshot: () -> Unit = {},
-    socActions: SocUiActions = SocUiActions()
+    socActions: SocUiActions = SocUiActions(),
+    toolCenterActions: ToolCenterUiActions = ToolCenterUiActions()
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(
@@ -155,7 +158,8 @@ fun MainnetExecutionHubScreen(
         "Ledger & Treasury",
         "AI Lab & Security",
         "Meta Muse Agent",
-        "Security SOC"
+        "Security SOC",
+        "Tool Center"
     )
 
     LaunchedEffect(assets.size, vaultPositions.size, trackedTransactions.size, walletAddress) {
@@ -304,6 +308,13 @@ fun MainnetExecutionHubScreen(
             9 -> SecurityOperationsCenterTab(
                 state = state,
                 actions = socActions
+            )
+            10 -> UniversalToolCenterTab(
+                state = state,
+                actions = toolCenterActions,
+                onAnalyzeContractTemplate = onAnalyzeContractTemplate,
+                onStageContractManifest = onStageContractManifest,
+                onInspectNftContract = socActions.onInspectNftContract
             )
         }
     }
