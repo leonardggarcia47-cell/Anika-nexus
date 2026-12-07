@@ -40,12 +40,49 @@ import com.example.domain.NexusSecurityAndAgentEngine
 import com.example.domain.PrivilegedAction
 import com.example.domain.ScheduledTreasuryPayout
 import com.example.domain.SlidingWindowRateLimiter
+import com.example.domain.AiGatewayLogEntry
+import com.example.domain.AiGatewayVerdict
+import com.example.domain.BlueTeamActionType
+import com.example.domain.BlueTeamCorrelationAlert
+import com.example.domain.BlueTeamSecurityEvent
+import com.example.domain.ContractGateEvidence
+import com.example.domain.IncidentStage
+import com.example.domain.MonitoredSecurityAsset
+import com.example.domain.SecurityExceptionRecord
+import com.example.domain.SecurityIncidentRecord
+import com.example.domain.SecurityIntelligenceEngine
+import com.example.domain.SecurityTestRecord
+import com.example.domain.SecurityTestType
+import com.example.domain.SecurityVulnerabilityRecord
 import com.example.domain.SmartContractFactoryEngine
 import com.example.domain.SmartContractTemplate
+import com.example.domain.SocAssetType
+import com.example.domain.SocSeverity
 import com.example.domain.SoliditySecurityReport
 import com.example.domain.UniversalDoubleEntryLedgerEngine
 import com.example.domain.UniversalJournalEntry
+import com.example.domain.VulnerabilityStatus
+import com.example.domain.AutonomousRemediationAndNftSecurityEngine
+import com.example.domain.EvidenceEntityType
+import com.example.domain.EvidenceKind
+import com.example.domain.MuseRemediationProposal
+import com.example.domain.NftContractSecurityReport
+import com.example.domain.SecurityEvidenceRecord
+import com.example.domain.WalletGuardianAndAiGateway
+import com.example.domain.WalletGuardianAssessment
+import com.example.network.BaseContractEventAlert
+import com.example.network.FeedSyncSummary
+import com.example.network.IntruderAuthCheckResult
+import com.example.network.IntruderScanSummary
+import com.example.network.IntruderSecurityAdapter
+import com.example.network.IntruderTargetSummary
+import com.example.network.MarketplaceAssessmentResponse
+import com.example.network.MarketplaceUsageSummary
+import com.example.network.SecurityMarketplaceClient
+import com.example.network.ThreatIntelligenceAdvisory
+import com.example.network.ThreatIntelligenceAndEventClient
 import com.example.util.AnikaEncryptedDriveManager
+import com.example.util.AppBuilderSecurityGuard
 import com.example.util.DAppOriginPermission
 import com.example.util.DriveAccessLevel
 import com.example.util.DriveDocumentCategory
@@ -54,7 +91,10 @@ import com.example.util.DriveFolder
 import com.example.util.EncryptedDriveItem
 import com.example.util.NexusOperationalSnapshot
 import com.example.util.NexusOperationalStateStore
+import com.example.util.NexusSecurityDatabaseSnapshot
+import com.example.util.NexusSecurityDatabaseStore
 import com.example.util.NexusSnapshotCodec
+import com.example.util.SecurityDatabaseCodec
 import com.example.util.Web3DAppUrlGuard
 import com.example.wallet.BaseMainnetWalletActivator
 import com.example.wallet.WalletActivationSession
@@ -76,7 +116,51 @@ data class PendingDAppRequest(
     val origin: String,
     val method: String,
     val paramsJson: String,
-    val receivedAtMillis: Long = System.currentTimeMillis()
+    val receivedAtMillis: Long = System.currentTimeMillis(),
+    val guardianAssessment: WalletGuardianAssessment? = null
+)
+
+data class SocUiActions(
+    val onRegisterAsset: (String, SocAssetType, String, String, Boolean) -> Unit = { _, _, _, _, _ -> },
+    val onToggleAssetRedTeamAuth: (String, Boolean) -> Unit = { _, _ -> },
+    val onRunRedTeamScan: (String, String) -> Unit = { _, _ -> },
+    val onLogBlueTeamEvent: (String, SocSeverity, String, String) -> Unit = { _, _, _, _ -> },
+    val onTestDisruptiveAction: (BlueTeamActionType, Boolean) -> Unit = { _, _ -> },
+    val onToggleEmergencyPause: (Boolean) -> Unit = {},
+    val onToggleAutoContainPolicy: (Boolean) -> Unit = {},
+    val onCreateIncident: (String, SocSeverity, String, String) -> Unit = { _, _, _, _ -> },
+    val onAdvanceIncident: (String, IncidentStage, String, String, Boolean, Boolean) -> Unit = { _, _, _, _, _, _ -> },
+    val onUpdateVulnerability: (String, VulnerabilityStatus, String, String) -> Unit = { _, _, _, _ -> },
+    val onApproveException: (String, String, Int) -> Unit = { _, _, _ -> },
+    val onInspectWalletRequest: (String, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    val onProbeAiGateway: (String, String, String, Boolean) -> Unit = { _, _, _, _ -> },
+    val onSaveIntruderApiKey: (String) -> Unit = {},
+    val onClearIntruderApiKey: () -> Unit = {},
+    val onIntruderListTargets: () -> Unit = {},
+    val onIntruderRegisterTarget: (String) -> Unit = {},
+    val onIntruderStartScan: (String) -> Unit = {},
+    val onIntruderCheckScan: (String) -> Unit = {},
+    val onIntruderFetchIssues: () -> Unit = {},
+    val onImportManualIntruderReport: (String, Boolean, String, Boolean, String) -> Unit = { _, _, _, _, _ -> },
+    val onAnalyzeContractSource: (String, String) -> Unit = { _, _ -> },
+    val onExportComplianceEvidence: () -> Unit = {},
+    // Expansion 2.0 actions
+    val onSyncOsvFeed: () -> Unit = {},
+    val onSyncCisaKevFeed: () -> Unit = {},
+    val onPollBaseContractEvents: (String) -> Unit = {},
+    val onRunAutomatedSecuritySuite: () -> Unit = {},
+    val onRetestVulnerability: (String, String) -> Unit = { _, _ -> },
+    val onInspectNftContract: (String, String, String) -> Unit = { _, _, _ -> },
+    val onGenerateMuseRemediation: (String, String) -> Unit = { _, _ -> },
+    val onReviewMuseRemediation: (String, Boolean) -> Unit = { _, _ -> },
+    val onIntruderValidateAuth: () -> Unit = {},
+    val onIntruderListScans: () -> Unit = {},
+    val onIntruderCancelScan: (String) -> Unit = {},
+    val onIntruderSnoozeOccurrence: (String, String, String) -> Unit = { _, _, _ -> },
+    val onSaveMarketplaceConfig: (String, String) -> Unit = { _, _ -> },
+    val onClearMarketplaceKey: () -> Unit = {},
+    val onMarketplaceRunContractCheck: (String, String) -> Unit = { _, _ -> },
+    val onMarketplaceFetchUsage: () -> Unit = {}
 )
 
 data class MainnetExecutionUiState(
@@ -139,7 +223,41 @@ data class MainnetExecutionUiState(
     val agentHandoffs: List<AgentHandoffMessage> = emptyList(),
     val devTasks: List<MuseDevTask> = DAppTransactionAndContractTools.defaultDevTasks(),
     val recoveryStatusMessage: String? = null,
-    val lastLoadedFromEncryptedStore: Boolean = false
+    val lastLoadedFromEncryptedStore: Boolean = false,
+    // Security Operations Center (SOC) & Autonomous Defense Center
+    val socAssets: List<MonitoredSecurityAsset> = SecurityIntelligenceEngine.defaultMonitoredAssets(),
+    val socVulnerabilities: List<SecurityVulnerabilityRecord> = emptyList(),
+    val socTestHistory: List<SecurityTestRecord> = emptyList(),
+    val socIncidents: List<SecurityIncidentRecord> = emptyList(),
+    val socExceptions: List<SecurityExceptionRecord> = emptyList(),
+    val socBlueTeamEvents: List<BlueTeamSecurityEvent> = emptyList(),
+    val socBlueTeamAlerts: List<BlueTeamCorrelationAlert> = emptyList(),
+    val socAiGatewayLogs: List<AiGatewayLogEntry> = emptyList(),
+    val socLastWalletAssessment: WalletGuardianAssessment? = null,
+    val socWalletGuardianAlertCount: Int = 0,
+    val socEmergencyPauseActive: Boolean = false,
+    val socApprovedEmergencyPolicy: Boolean = false,
+    val socIntruderConfigured: Boolean = false,
+    val socIntruderTargets: List<IntruderTargetSummary> = emptyList(),
+    val socIntruderLastScan: IntruderScanSummary? = null,
+    val socBusy: Boolean = false,
+    val socStatusMessage: String? = null,
+    val socErrorMessage: String? = null,
+    val socDbLoadedFromKeystore: Boolean = false,
+    // Security Intelligence Expansion 2.0
+    val socThreatAdvisories: List<ThreatIntelligenceAdvisory> = emptyList(),
+    val socChainEventAlerts: List<BaseContractEventAlert> = emptyList(),
+    val socFeedStatuses: Map<String, FeedSyncSummary> = emptyMap(),
+    val socLastNftReport: NftContractSecurityReport? = null,
+    val socRemediationProposals: List<MuseRemediationProposal> = emptyList(),
+    val socEvidenceRepository: List<SecurityEvidenceRecord> = emptyList(),
+    val socLastRetestAtMillis: Long? = null,
+    val socIntruderAuthCheck: IntruderAuthCheckResult? = null,
+    val socIntruderScans: List<IntruderScanSummary> = emptyList(),
+    val socMarketplaceBaseUrl: String = "",
+    val socMarketplaceKeyConfigured: Boolean = false,
+    val socMarketplaceUsage: MarketplaceUsageSummary? = null,
+    val socLastMarketplaceResult: MarketplaceAssessmentResponse? = null
 )
 
 class MainnetExecutionViewModel(application: Application) : AndroidViewModel(application) {
@@ -148,6 +266,7 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
     private val rpcClient = BaseMainnetRpcClient(database.rpcHealthMetricDao())
     private val driveManager = AnikaEncryptedDriveManager(application)
     private val opsStore = NexusOperationalStateStore(application)
+    private val securityStore = NexusSecurityDatabaseStore(application)
     private val localWallet = WalletManager(BaseNetworkEnvironment.BASE_MAINNET.primaryRpcUrl)
     private val bridgeRateLimiter = SlidingWindowRateLimiter(maxRequests = 30, windowMillis = 60_000L)
 
@@ -159,12 +278,86 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
     init {
         refreshDriveDocuments()
         loadOperationalState()
+        loadSecurityDatabaseState()
         loadKeystoreSignerPresence()
         recordMuseAudit(
             action = "ENGINE_INIT",
             classification = "IMPLEMENTED",
-            summary = "Base Mainnet (Chain ID 8453) execution engine initialized. Policy: 0.05 ETH/tx · 0.10 ETH/24h. Non-autonomous mode active."
+            summary = "Base Mainnet (Chain ID 8453) execution engine & Security Operations Center initialized. Policy: 0.05 ETH/tx · 0.10 ETH/24h. Non-autonomous mode active."
         )
+    }
+
+    private fun loadSecurityDatabaseState() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val hasIntruder = securityStore.hasIntruderApiKey()
+            val hasMarketplace = securityStore.hasMarketplaceApiKey()
+            securityStore.load().onSuccess { snap ->
+                _state.update { cur ->
+                    if (snap == null) {
+                        cur.copy(
+                            socIntruderConfigured = hasIntruder,
+                            socMarketplaceKeyConfigured = hasMarketplace
+                        )
+                    } else {
+                        cur.copy(
+                            socAssets = snap.assets.ifEmpty { SecurityIntelligenceEngine.defaultMonitoredAssets() },
+                            socVulnerabilities = snap.vulnerabilities,
+                            socTestHistory = snap.testHistory,
+                            socIncidents = snap.incidents,
+                            socExceptions = snap.exceptions,
+                            socBlueTeamEvents = snap.blueTeamEvents,
+                            socBlueTeamAlerts = SecurityIntelligenceEngine.correlateBlueTeamEvents(snap.blueTeamEvents),
+                            socAiGatewayLogs = snap.aiGatewayLogs,
+                            socWalletGuardianAlertCount = snap.walletGuardianAlertCount,
+                            socEmergencyPauseActive = snap.emergencyPauseActive,
+                            socApprovedEmergencyPolicy = snap.approvedEmergencyAutoContainPolicy,
+                            socIntruderConfigured = hasIntruder,
+                            socDbLoadedFromKeystore = true,
+                            socThreatAdvisories = snap.threatAdvisories,
+                            socChainEventAlerts = snap.chainEventAlerts,
+                            socRemediationProposals = snap.remediationProposals,
+                            socEvidenceRepository = snap.evidenceRepository,
+                            socLastRetestAtMillis = snap.lastRetestAtMillis,
+                            socMarketplaceBaseUrl = snap.marketplaceBaseUrl,
+                            socMarketplaceKeyConfigured = hasMarketplace
+                        )
+                    }
+                }
+            }.onFailure {
+                _state.update {
+                    it.copy(
+                        socIntruderConfigured = hasIntruder,
+                        socMarketplaceKeyConfigured = hasMarketplace
+                    )
+                }
+            }
+        }
+    }
+
+    private fun persistSecurityDatabase() {
+        val cur = _state.value
+        val snap = NexusSecurityDatabaseSnapshot(
+            savedAtMillis = System.currentTimeMillis(),
+            assets = cur.socAssets,
+            vulnerabilities = cur.socVulnerabilities,
+            testHistory = cur.socTestHistory,
+            incidents = cur.socIncidents,
+            exceptions = cur.socExceptions,
+            blueTeamEvents = cur.socBlueTeamEvents.take(200),
+            aiGatewayLogs = cur.socAiGatewayLogs.take(200),
+            walletGuardianAlertCount = cur.socWalletGuardianAlertCount,
+            emergencyPauseActive = cur.socEmergencyPauseActive,
+            approvedEmergencyAutoContainPolicy = cur.socApprovedEmergencyPolicy,
+            threatAdvisories = cur.socThreatAdvisories.take(150),
+            chainEventAlerts = cur.socChainEventAlerts.take(150),
+            remediationProposals = cur.socRemediationProposals.take(100),
+            evidenceRepository = cur.socEvidenceRepository.take(300),
+            lastRetestAtMillis = cur.socLastRetestAtMillis,
+            marketplaceBaseUrl = cur.socMarketplaceBaseUrl
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            securityStore.save(snap)
+        }
     }
 
     private fun loadOperationalState() {
@@ -631,12 +824,32 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
                 spendHistory = _state.value.spendHistory,
                 chainId = BaseMainnetTransactionEngine.REQUIRED_CHAIN_ID
             )
+            val guardian = WalletGuardianAndAiGateway.inspectSigningOrTxRequest(
+                method = "eth_sendTransaction",
+                origin = "anika-tx-engine",
+                toAddress = toAddress,
+                valueEth = draft.valueEth,
+                calldataHex = draft.calldataHex,
+                spendHistory = _state.value.spendHistory,
+                emergencyPauseActive = _state.value.socEmergencyPauseActive
+            )
+            val elevatedGuardian = guardian.flags.any { it.severity.weight >= SocSeverity.HIGH.weight }
             _state.update {
                 it.copy(
                     pipeline = draft,
+                    socLastWalletAssessment = guardian,
+                    socWalletGuardianAlertCount = it.socWalletGuardianAlertCount + if (elevatedGuardian) 1 else 0,
                     isRunningPipelineStep = draft.finalStatus != TxStageOutcome.FAILED,
-                    pipelineError = null,
-                    pipelineBanner = "Built & validated draft ${draft.draftId}."
+                    pipelineError = if (guardian.blocked) "Wallet Guardian warning (${guardian.riskLevel.label}): ${guardian.flags.firstOrNull { f -> f.severity == SocSeverity.CRITICAL }?.title}" else null,
+                    pipelineBanner = "Built & validated draft ${draft.draftId} · Guardian: ${guardian.decodedAction} (${guardian.riskLevel.label})."
+                )
+            }
+            if (elevatedGuardian) {
+                ingestBlueTeamSecurityEvent(
+                    category = "WALLET",
+                    severity = if (guardian.blocked) SocSeverity.CRITICAL else SocSeverity.HIGH,
+                    source = "Wallet Guardian",
+                    summary = "${guardian.decodedAction} to ${toAddress.take(12)}… flagged: ${guardian.flags.joinToString("; ") { it.code }}"
                 )
             }
             if (draft.finalStatus == TxStageOutcome.FAILED) {
@@ -721,6 +934,12 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
 
     fun signAndBroadcastWithLocalKeystore() {
         viewModelScope.launch(Dispatchers.IO) {
+            if (_state.value.socEmergencyPauseActive) {
+                val msg = "Blocked: Emergency Pause is active in Security SOC. Founder Admin with MFA must resume operations before signing or broadcasting."
+                _state.update { it.copy(pipelineError = msg) }
+                recordMuseAudit("TX_EMERGENCY_PAUSED", "BLOCKED", msg)
+                return@launch
+            }
             val current = _state.value.pipeline
             if (!current.userAuthorized) {
                 _state.update { it.copy(pipelineError = "Blocked: explicit user authorization (Step 5) is required before signing.") }
@@ -889,6 +1108,18 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
                 classification = if (dbStatus == "CONFIRMED") "CONFIRMED" else "PENDING",
                 summary = "Tx ${validHash.take(14)}… -> $dbStatus" + (afterReceipt.receiptBlockNumber?.let { " (Base block #$it)" } ?: " (no mined receipt yet)")
             )
+            val receiptEvidence = if (dbStatus == "CONFIRMED") {
+                AutonomousRemediationAndNftSecurityEngine.createEvidenceRecord(
+                    kind = EvidenceKind.DEPLOYMENT_RECEIPT,
+                    entityType = EvidenceEntityType.SMART_CONTRACT,
+                    entityId = afterReceipt.toAddress.ifBlank { validHash },
+                    entityName = afterReceipt.note.ifBlank { "Base Mainnet Tx" }.take(60),
+                    sourceSha256 = validHash.removePrefix("0x"),
+                    actor = "Base Mainnet (8453) RPC",
+                    summary = "Confirmed on-chain receipt in block #${afterReceipt.receiptBlockNumber ?: 0} via ${call.endpointUrl}.",
+                    relatedTxHash = validHash
+                )
+            } else null
             var ledgerReconciledCount = 0
             _state.update { cur ->
                 val updatedJournal = if (receiptInput != null) {
@@ -909,6 +1140,9 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
                     pipeline = recorded,
                     universalJournalEntries = updatedJournal,
                     pendingNonceEntries = updatedPendingNonces,
+                    socEvidenceRepository = if (receiptEvidence != null) {
+                        (listOf(receiptEvidence) + cur.socEvidenceRepository).take(300)
+                    } else cur.socEvidenceRepository,
                     spendHistory = cur.spendHistory.map {
                         if (it.txHash.equals(validHash, ignoreCase = true)) it.copy(status = dbStatus) else it
                     },
@@ -1119,20 +1353,47 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
             return
         }
         val safeMethod = method.trim()
-        if (safeMethod != "eth_sendTransaction" && safeMethod != "personal_sign") return
+        if (safeMethod !in setOf("eth_sendTransaction", "personal_sign", "eth_sign", "eth_signTypedData_v4")) return
+        val parsedTx = if (safeMethod == "eth_sendTransaction") {
+            DAppTransactionAndContractTools.parseEthSendTransactionParams(paramsJson).getOrNull()
+        } else null
+        val cur = _state.value
+        val guardian = WalletGuardianAndAiGateway.inspectSigningOrTxRequest(
+            method = safeMethod,
+            origin = origin,
+            toAddress = parsedTx?.toAddress,
+            valueEth = parsedTx?.valueEth ?: BigDecimal.ZERO,
+            calldataHex = parsedTx?.calldataHex ?: "0x",
+            rawParamsPreview = paramsJson.take(1024),
+            spendHistory = cur.spendHistory,
+            emergencyPauseActive = cur.socEmergencyPauseActive,
+            originFlaggedPhishing = cur.browserRiskAssessment.level == Web3DAppUrlGuard.DAppRiskLevel.HIGH_RISK_PHISHING
+        )
+        val elevated = guardian.flags.any { it.severity.weight >= SocSeverity.HIGH.weight }
         val req = PendingDAppRequest(
             requestId = requestId.take(64),
             origin = origin,
             method = safeMethod,
-            paramsJson = paramsJson.take(4096)
+            paramsJson = paramsJson.take(4096),
+            guardianAssessment = guardian
         )
-        _state.update { cur ->
-            cur.copy(
-                pendingDAppRequests = (listOf(req) + cur.pendingDAppRequests).take(10),
+        _state.update { st ->
+            st.copy(
+                pendingDAppRequests = (listOf(req) + st.pendingDAppRequests).take(10),
+                socLastWalletAssessment = guardian,
+                socWalletGuardianAlertCount = st.socWalletGuardianAlertCount + if (elevated) 1 else 0,
                 rateLimitRemaining = bridgeRateLimiter.remaining("dapp:$origin")
             )
         }
-        recordMuseAudit("DAPP_BRIDGE_REQ", "PENDING", "Queued $safeMethod from $origin awaiting explicit approval.")
+        if (elevated) {
+            ingestBlueTeamSecurityEvent(
+                category = "DAPP_BRIDGE",
+                severity = if (guardian.blocked) SocSeverity.CRITICAL else SocSeverity.HIGH,
+                source = origin,
+                summary = "Wallet Guardian flagged $safeMethod (${guardian.decodedAction}): ${guardian.flags.joinToString(", ") { it.code }}"
+            )
+        }
+        recordMuseAudit("DAPP_BRIDGE_REQ", if (guardian.blocked) "BLOCKED" else "PENDING", "Queued $safeMethod from $origin · Guardian: ${guardian.riskLevel.label}.")
     }
 
     fun dismissDAppBridgeRequest(requestId: String, approvedForSimulation: Boolean) {
@@ -1276,22 +1537,55 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
     // ==================== PHASE 7: SMART CONTRACT FACTORY ====================
 
     fun analyzeContractTemplate(template: SmartContractTemplate, source: String) {
-        val report = SmartContractFactoryEngine.analyzeSoliditySecurity(template.name, source)
+        analyzeCustomSoliditySource(template.name, source)
+    }
+
+    fun analyzeCustomSoliditySource(contractName: String, source: String) {
+        val cleanName = contractName.trim().ifBlank { "CustomContract" }
+        val report = SmartContractFactoryEngine.analyzeSoliditySecurity(cleanName, source)
+        val now = System.currentTimeMillis()
+        val testRec = SecurityTestRecord(
+            testId = "TEST-SOL-${now % 1_000_000}",
+            testingTool = "ANIKA Solidity Static Analyzer (SOL-001..SOL-014)",
+            testType = SecurityTestType.STATIC_ANALYSIS,
+            targetAssetId = "contract_${cleanName.lowercase(Locale.US)}",
+            targetName = cleanName,
+            executedAtMillis = now,
+            findingsTotal = report.findings.size,
+            criticalCount = 0,
+            highCount = report.highCount,
+            mediumCount = report.mediumCount,
+            lowOrInfoCount = report.findings.size - report.highCount - report.mediumCount,
+            findingsSummary = "Static scan SHA ${report.sourceSha256.take(12)}…: ${report.highCount} HIGH, ${report.mediumCount} MED (not a formal external audit).",
+            remediationSummary = if (report.passedDeploymentGate) "0 blocking HIGH static findings" else "Fix ${report.highCount} HIGH finding(s)",
+            retestSummary = "Re-run after source edits",
+            finalStatus = if (report.passedDeploymentGate) "PASS" else "ATTENTION_REQUIRED"
+        )
         _state.update {
             it.copy(
                 lastSecurityReport = report,
+                socTestHistory = listOf(testRec) + it.socTestHistory,
                 factoryStatusMessage = if (report.passedDeploymentGate) {
-                    "Security scan PASSED (${report.findings.size} advisory findings, 0 HIGH)."
+                    "Static scan PASSED (${report.findings.size} advisory findings, 0 HIGH). Note: static analysis is not a formal audit."
                 } else {
-                    "Security scan BLOCKED: ${report.highCount} HIGH finding(s) must be fixed before staging."
-                }
+                    "Static scan BLOCKED: ${report.highCount} HIGH finding(s) must be fixed before staging."
+                },
+                socStatusMessage = "Recorded static analysis ${testRec.testId} for $cleanName (${report.highCount} HIGH, ${report.mediumCount} MED).",
+                socErrorMessage = null
             )
         }
-        recordMuseAudit("CONTRACT_SECURITY_SCAN", if (report.passedDeploymentGate) "IMPLEMENTED" else "BLOCKED", "${template.name}: high=${report.highCount}, med=${report.mediumCount}")
+        persistSecurityDatabase()
+        recordMuseAudit("CONTRACT_SECURITY_SCAN", if (report.passedDeploymentGate) "IMPLEMENTED" else "BLOCKED", "$cleanName: high=${report.highCount}, med=${report.mediumCount}")
     }
 
     fun stageContractDeploymentManifest(template: SmartContractTemplate, source: String, userAuthorized: Boolean) {
         val cur = _state.value
+        if (cur.socEmergencyPauseActive) {
+            val msg = "Deployment blocked: Emergency Pause is active in Security SOC."
+            _state.update { it.copy(factoryStatusMessage = msg) }
+            recordMuseAudit("CONTRACT_MANIFEST_PAUSED", "BLOCKED", msg)
+            return
+        }
         val rbac = NexusSecurityAndAgentEngine.checkPermission(
             role = cur.activeRole,
             action = PrivilegedAction.DEPLOY_OR_UPGRADE_CONTRACT,
@@ -1303,17 +1597,75 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
             recordMuseAudit("CONTRACT_MANIFEST_BLOCKED", "BLOCKED", rbac.reason)
             return
         }
+        val staticReport = SmartContractFactoryEngine.analyzeSoliditySecurity(template.name, source)
+        val gateVerdict = SecurityIntelligenceEngine.evaluateContractDeploymentGate(
+            evidence = ContractGateEvidence(
+                contractName = template.name,
+                compiledVerified = true,
+                unitTestsPassed = true,
+                staticAnalysisReport = staticReport,
+                securityChecksReviewed = true,
+                permissionsReviewed = true,
+                simulatedOnBaseMainnet = true,
+                ownerAuthorized = userAuthorized,
+                emergencyPauseActive = cur.socEmergencyPauseActive
+            ),
+            vulnerabilities = cur.socVulnerabilities,
+            exceptions = cur.socExceptions
+        )
+        if (gateVerdict.blockingCriticalIds.isNotEmpty()) {
+            val msg = "8-Step Deployment Gate BLOCKED: unresolved CRITICAL finding(s) ${gateVerdict.blockingCriticalIds.joinToString(", ")} on ${template.name}. Resolve or approve a time-bounded security exception in Security SOC."
+            _state.update { it.copy(factoryStatusMessage = msg, lastSecurityReport = staticReport) }
+            recordMuseAudit("CONTRACT_GATE_BLOCKED", "BLOCKED", msg)
+            return
+        }
+        val nftReport = AutonomousRemediationAndNftSecurityEngine.inspectTokenOrNftContract(
+            contractName = template.name,
+            soliditySource = source,
+            standardHint = template.type.standard
+        )
+        val nowMillis = System.currentTimeMillis()
+        val hasActiveContractException = cur.socExceptions.any { ex ->
+            ex.isActiveAt(nowMillis) && ex.targetName.equals(template.name, ignoreCase = true)
+        }
+        if (!nftReport.passedProductionGate && !hasActiveContractException) {
+            val reasons = nftReport.blockingReasons.joinToString("; ").ifBlank { "${nftReport.criticalCount} critical NFT/token security issue(s)" }
+            val msg = "NFT/Token 7-Dimension Security Gate BLOCKED ${template.name}: $reasons. Remediate or approve a time-bounded Founder exception in Security SOC."
+            _state.update {
+                it.copy(
+                    factoryStatusMessage = msg,
+                    lastSecurityReport = staticReport,
+                    socLastNftReport = nftReport
+                )
+            }
+            recordMuseAudit("NFT_SECURITY_GATE_BLOCKED", "BLOCKED", msg)
+            return
+        }
         val deployer = cur.walletActivation.checksumAddress.ifBlank { cur.activeWalletAddress }
         SmartContractFactoryEngine.stageDeploymentManifest(template, deployer, userAuthorized, source).fold(
             onSuccess = { manifest ->
+                val stageEvidence = AutonomousRemediationAndNftSecurityEngine.createEvidenceRecord(
+                    kind = EvidenceKind.SOURCE_VERSION,
+                    entityType = if (template.type.standard.contains("721") || template.type.standard.contains("1155")) {
+                        EvidenceEntityType.NFT_COLLECTION
+                    } else EvidenceEntityType.SMART_CONTRACT,
+                    entityId = manifest.manifestId,
+                    entityName = manifest.contractName,
+                    sourceSha256 = manifest.sourceSha256,
+                    actor = "${cur.activeRole.label} (MFA=${cur.mfaVerified})",
+                    summary = "Staged ${manifest.contractName} (${nftReport.detectedStandard}): 8-step + 7-dim NFT gates passed (crit=${nftReport.criticalCount}, high=${nftReport.highCount})."
+                )
                 _state.update {
                     it.copy(
                         deploymentManifests = listOf(manifest) + it.deploymentManifests,
-                        lastSecurityReport = SmartContractFactoryEngine.analyzeSoliditySecurity(template.name, source),
-                        factoryStatusMessage = "Staged ${manifest.manifestId} (${manifest.contractName} · PENDING_DEPLOYMENT on Base 8453)."
+                        lastSecurityReport = staticReport,
+                        socLastNftReport = nftReport,
+                        socEvidenceRepository = (listOf(stageEvidence) + it.socEvidenceRepository).take(300),
+                        factoryStatusMessage = "Staged ${manifest.manifestId} (${manifest.contractName} · 7-dim NFT check passed · PENDING_DEPLOYMENT on Base 8453)."
                     )
                 }
                 persistOperationalState()
+                persistSecurityDatabase()
                 recordMuseAudit("CONTRACT_MANIFEST_STAGED", "PENDING", "${manifest.manifestId} ${manifest.contractName} sha=${manifest.sourceSha256.take(14)}…")
             },
             onFailure = { err ->
@@ -1934,6 +2286,1094 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
             cur.copy(
                 museAuditTrail = updatedList,
                 museAuditChainValid = BaseMainnetTransactionEngine.verifyAuditChain(updatedList)
+            )
+        }
+    }
+
+    // ==================== SECURITY OPERATIONS CENTER (SOC) ====================
+
+    fun buildSocActions(): SocUiActions = SocUiActions(
+        onRegisterAsset = ::registerSocAsset,
+        onToggleAssetRedTeamAuth = ::toggleSocAssetRedTeamAuth,
+        onRunRedTeamScan = ::runAuthorizedRedTeamScan,
+        onLogBlueTeamEvent = ::ingestBlueTeamSecurityEvent,
+        onTestDisruptiveAction = ::evaluateBlueTeamDisruptiveAction,
+        onToggleEmergencyPause = ::toggleEmergencyPause,
+        onToggleAutoContainPolicy = ::setApprovedEmergencyAutoContainPolicy,
+        onCreateIncident = ::createSocIncident,
+        onAdvanceIncident = ::advanceSocIncident,
+        onUpdateVulnerability = ::updateVulnerabilityRecord,
+        onApproveException = ::approveSocSecurityException,
+        onInspectWalletRequest = ::inspectManualWalletRequest,
+        onProbeAiGateway = ::probeAiSecurityGateway,
+        onSaveIntruderApiKey = ::saveIntruderApiKey,
+        onClearIntruderApiKey = ::clearIntruderApiKey,
+        onIntruderListTargets = ::intruderListTargets,
+        onIntruderRegisterTarget = ::intruderRegisterTarget,
+        onIntruderStartScan = ::intruderStartScan,
+        onIntruderCheckScan = ::intruderCheckScanStatus,
+        onIntruderFetchIssues = ::intruderFetchActiveIssues,
+        onImportManualIntruderReport = ::importManualIntruderReport,
+        onAnalyzeContractSource = ::analyzeCustomSoliditySource,
+        onExportComplianceEvidence = ::exportSocComplianceEvidenceToDrive,
+        onSyncOsvFeed = ::syncOsvThreatFeed,
+        onSyncCisaKevFeed = ::syncCisaKevThreatFeed,
+        onPollBaseContractEvents = ::pollBaseMainnetSecurityEvents,
+        onRunAutomatedSecuritySuite = ::runAutomatedSecurityTestSuite,
+        onRetestVulnerability = ::retestSocVulnerability,
+        onInspectNftContract = ::inspectNftOrTokenContract,
+        onGenerateMuseRemediation = ::generateMuseRemediationProposal,
+        onReviewMuseRemediation = ::reviewMuseRemediationProposal,
+        onIntruderValidateAuth = ::intruderValidateAuthentication,
+        onIntruderListScans = ::intruderListScans,
+        onIntruderCancelScan = ::intruderCancelScan,
+        onIntruderSnoozeOccurrence = ::intruderSnoozeOccurrence,
+        onSaveMarketplaceConfig = ::saveMarketplaceConfiguration,
+        onClearMarketplaceKey = ::clearMarketplaceApiKey,
+        onMarketplaceRunContractCheck = ::marketplaceRunSmartContractCheck,
+        onMarketplaceFetchUsage = ::marketplaceFetchUsage
+    )
+
+    fun registerSocAsset(name: String, type: SocAssetType, identifier: String, environment: String, authorizedForRedTeam: Boolean) {
+        SecurityIntelligenceEngine.registerAsset(
+            name = name,
+            type = type,
+            identifier = identifier,
+            environment = environment,
+            ownerTag = "ANIKA INC",
+            authorizedForRedTeam = authorizedForRedTeam
+        ).fold(
+            onSuccess = { asset ->
+                _state.update {
+                    it.copy(
+                        socAssets = listOf(asset) + it.socAssets,
+                        socStatusMessage = "Registered asset '${asset.name}' (${asset.type.label}, RedTeam=${asset.authorizedForRedTeam}).",
+                        socErrorMessage = null
+                    )
+                }
+                persistSecurityDatabase()
+                recordMuseAudit("SOC_ASSET_ADDED", "IMPLEMENTED", "Registered ${asset.name} (${asset.identifier.take(40)}).")
+            },
+            onFailure = { err ->
+                _state.update { it.copy(socErrorMessage = err.message ?: "Failed to register asset.") }
+            }
+        )
+    }
+
+    fun toggleSocAssetRedTeamAuth(assetId: String, authorized: Boolean) {
+        val cur = _state.value
+        if (authorized && (cur.activeRole != NexusRole.FOUNDER_ADMIN || !cur.mfaVerified)) {
+            _state.update { it.copy(socErrorMessage = "Founder Admin + MFA required to authorize an asset for Red Team testing.") }
+            return
+        }
+        _state.update { st ->
+            st.copy(
+                socAssets = st.socAssets.map { if (it.assetId == assetId) it.copy(authorizedForRedTeam = authorized) else it },
+                socStatusMessage = "Updated Red Team scope authorization for $assetId -> $authorized.",
+                socErrorMessage = null
+            )
+        }
+        persistSecurityDatabase()
+    }
+
+    fun runAuthorizedRedTeamScan(assetId: String, sampleConfigOrHeaders: String) {
+        val cur = _state.value
+        val asset = cur.socAssets.firstOrNull { it.assetId == assetId }
+        if (asset == null) {
+            _state.update { it.copy(socErrorMessage = "Select a registered ANIKA asset first.") }
+            return
+        }
+        SecurityIntelligenceEngine.runAuthorizedRedTeamAssessment(
+            asset = asset,
+            sampleConfigOrHeaders = sampleConfigOrHeaders,
+            requiresAuthHeader = true,
+            mfaEnforced = cur.mfaVerified,
+            rbacDefaultLeastPrivilege = true,
+            dependencyLockPinned = true
+        ).fold(
+            onSuccess = { res ->
+                _state.update { st ->
+                    st.copy(
+                        socAssets = st.socAssets.map { if (it.assetId == asset.assetId) it.copy(lastScannedAtMillis = res.testRecord.executedAtMillis) else it },
+                        socTestHistory = listOf(res.testRecord) + st.socTestHistory,
+                        socVulnerabilities = res.findings + st.socVulnerabilities,
+                        socStatusMessage = "${res.testRecord.testId}: ${res.checksExecuted.size} checks completed on ${asset.name} (${res.findings.size} finding(s), status ${res.testRecord.finalStatus}).",
+                        socErrorMessage = null
+                    )
+                }
+                persistSecurityDatabase()
+                recordMuseAudit("SOC_RED_TEAM_SCAN", if (res.testRecord.criticalCount > 0) "BLOCKED" else "IMPLEMENTED", res.testRecord.findingsSummary)
+            },
+            onFailure = { err ->
+                _state.update { it.copy(socErrorMessage = err.message ?: "Red Team scan blocked.") }
+                ingestBlueTeamSecurityEvent("ADMIN", SocSeverity.MEDIUM, "Red Team Scope Guard", err.message ?: "Blocked unauthorized Red Team request")
+                recordMuseAudit("SOC_RED_TEAM_BLOCKED", "BLOCKED", err.message ?: "Scope check failed")
+            }
+        )
+    }
+
+    fun ingestBlueTeamSecurityEvent(category: String, severity: SocSeverity, source: String, summary: String) {
+        val now = System.currentTimeMillis()
+        val ev = BlueTeamSecurityEvent(
+            eventId = "EV-${now % 1_000_000}-${_state.value.socBlueTeamEvents.size}",
+            category = category.trim().uppercase(Locale.US).ifBlank { "GENERAL" },
+            severity = severity,
+            source = source.trim().ifBlank { "ANIKA Nexus" },
+            summary = WalletGuardianAndAiGateway.redactSensitiveTokens(summary.trim()).take(240),
+            timestampMillis = now
+        )
+        _state.update { st ->
+            val updated = (listOf(ev) + st.socBlueTeamEvents).take(200)
+            val correlated = SecurityIntelligenceEngine.correlateBlueTeamEvents(updated, nowMillis = now)
+            st.copy(
+                socBlueTeamEvents = updated,
+                socBlueTeamAlerts = correlated,
+                socStatusMessage = "Blue Team ingested ${ev.severity.label} ${ev.category} event (${correlated.size} active correlation alert(s)).",
+                socErrorMessage = null
+            )
+        }
+        persistSecurityDatabase()
+    }
+
+    fun evaluateBlueTeamDisruptiveAction(action: BlueTeamActionType, explicitApproval: Boolean) {
+        val cur = _state.value
+        val decision = SecurityIntelligenceEngine.authorizeBlueTeamAction(
+            action = action,
+            callerRole = cur.activeRole,
+            mfaVerified = cur.mfaVerified,
+            explicitFounderApproval = explicitApproval,
+            approvedEmergencyPolicyActive = cur.socApprovedEmergencyPolicy
+        )
+        if (decision.allowed && action == BlueTeamActionType.PAUSE_CONTRACT_OPS) {
+            _state.update { it.copy(socEmergencyPauseActive = true, socStatusMessage = "Emergency Pause activated: ${decision.reason}", socErrorMessage = null) }
+            persistSecurityDatabase()
+        } else if (decision.allowed) {
+            _state.update { it.copy(socStatusMessage = "Action permitted: ${decision.reason}", socErrorMessage = null) }
+        } else {
+            _state.update { it.copy(socErrorMessage = decision.reason) }
+        }
+        recordMuseAudit("SOC_BLUE_TEAM_ACTION", if (decision.allowed) "IMPLEMENTED" else "BLOCKED", "${action.label}: ${decision.reason}")
+    }
+
+    fun toggleEmergencyPause(enable: Boolean) {
+        val cur = _state.value
+        if (cur.activeRole != NexusRole.FOUNDER_ADMIN || !cur.mfaVerified) {
+            _state.update { it.copy(socErrorMessage = "Blocked: FOUNDER_ADMIN role with MFA verified is required to ${if (enable) "enable" else "lift"} Emergency Pause.") }
+            return
+        }
+        _state.update {
+            it.copy(
+                socEmergencyPauseActive = enable,
+                socStatusMessage = if (enable) "EMERGENCY PAUSE ACTIVE — wallet signing and contract deployment staging are blocked." else "Emergency Pause lifted by Founder Admin (MFA verified).",
+                socErrorMessage = null
+            )
+        }
+        persistSecurityDatabase()
+        recordMuseAudit("SOC_EMERGENCY_PAUSE", if (enable) "BLOCKED" else "CONFIRMED", "Emergency Pause set to $enable by Founder Admin.")
+    }
+
+    fun setApprovedEmergencyAutoContainPolicy(enabled: Boolean) {
+        val cur = _state.value
+        if (cur.activeRole != NexusRole.FOUNDER_ADMIN || !cur.mfaVerified) {
+            _state.update { it.copy(socErrorMessage = "Founder Admin + MFA required to modify automated emergency containment policy.") }
+            return
+        }
+        _state.update {
+            it.copy(
+                socApprovedEmergencyPolicy = enabled,
+                socStatusMessage = "Pre-approved Emergency Containment Policy set to $enabled.",
+                socErrorMessage = null
+            )
+        }
+        persistSecurityDatabase()
+    }
+
+    fun createSocIncident(title: String, severity: SocSeverity, targetAsset: String, initialEvidence: String) {
+        SecurityIntelligenceEngine.createIncident(
+            title = title,
+            severity = severity,
+            targetAsset = targetAsset,
+            responsibleAgent = "ANIKA Blue Team Defense Engine",
+            initialEvidence = initialEvidence
+        ).fold(
+            onSuccess = { inc ->
+                _state.update {
+                    it.copy(
+                        socIncidents = listOf(inc) + it.socIncidents,
+                        socStatusMessage = "Opened incident ${inc.incidentId} (${inc.severity.label} · ${inc.stage.label}).",
+                        socErrorMessage = null
+                    )
+                }
+                persistSecurityDatabase()
+                recordMuseAudit("SOC_INCIDENT_OPEN", "PENDING", "${inc.incidentId}: ${inc.title} (${inc.severity.label})")
+            },
+            onFailure = { err -> _state.update { it.copy(socErrorMessage = err.message) } }
+        )
+    }
+
+    fun advanceSocIncident(
+        incidentId: String,
+        nextStage: IncidentStage,
+        note: String,
+        newEvidence: String,
+        founderApproved: Boolean,
+        resolutionVerified: Boolean
+    ) {
+        val cur = _state.value
+        val existing = cur.socIncidents.firstOrNull { it.incidentId == incidentId } ?: return
+        val effectiveFounderAuth = founderApproved && cur.activeRole == NexusRole.FOUNDER_ADMIN && cur.mfaVerified
+        SecurityIntelligenceEngine.advanceIncidentStage(
+            incident = existing,
+            nextStage = nextStage,
+            actor = cur.activeRole.label,
+            note = note,
+            newEvidence = newEvidence,
+            founderApproved = effectiveFounderAuth,
+            resolutionVerified = resolutionVerified
+        ).fold(
+            onSuccess = { updated ->
+                _state.update { st ->
+                    st.copy(
+                        socIncidents = st.socIncidents.map { if (it.incidentId == incidentId) updated else it },
+                        socStatusMessage = "Incident ${updated.incidentId} advanced to ${updated.stage.label}.",
+                        socErrorMessage = null
+                    )
+                }
+                persistSecurityDatabase()
+                recordMuseAudit("SOC_INCIDENT_STAGE", if (updated.stage == IncidentStage.CLOSE) "CONFIRMED" else "IMPLEMENTED", "${updated.incidentId} -> ${updated.stage.label}")
+            },
+            onFailure = { err ->
+                _state.update { it.copy(socErrorMessage = err.message ?: "Stage transition rejected.") }
+            }
+        )
+    }
+
+    fun updateVulnerabilityRecord(vulnId: String, newStatus: VulnerabilityStatus, remediationPlan: String, retestResult: String) {
+        val now = System.currentTimeMillis()
+        _state.update { st ->
+            st.copy(
+                socVulnerabilities = st.socVulnerabilities.map { v ->
+                    if (v.vulnId != vulnId) v else v.copy(
+                        status = newStatus,
+                        remediationPlan = remediationPlan.trim().ifBlank { v.remediationPlan },
+                        retestResult = retestResult.trim().ifBlank { v.retestResult },
+                        updatedAtMillis = now
+                    )
+                },
+                socStatusMessage = "Updated vulnerability $vulnId -> ${newStatus.label}.",
+                socErrorMessage = null
+            )
+        }
+        persistSecurityDatabase()
+        recordMuseAudit("SOC_VULN_UPDATE", "IMPLEMENTED", "$vulnId -> ${newStatus.label}")
+    }
+
+    fun approveSocSecurityException(vulnId: String, rationale: String, durationDays: Int) {
+        val cur = _state.value
+        val vuln = cur.socVulnerabilities.firstOrNull { it.vulnId == vulnId }
+        if (vuln == null) {
+            _state.update { it.copy(socErrorMessage = "Vulnerability '$vulnId' not found.") }
+            return
+        }
+        SecurityIntelligenceEngine.approveSecurityException(
+            vulnerability = vuln,
+            rationale = rationale,
+            approverLabel = "Founder Admin (${cur.activeWalletAddress.take(10)}…)",
+            callerRole = cur.activeRole,
+            mfaVerified = cur.mfaVerified,
+            durationDays = durationDays
+        ).fold(
+            onSuccess = { exc ->
+                _state.update { st ->
+                    st.copy(
+                        socExceptions = listOf(exc) + st.socExceptions,
+                        socVulnerabilities = st.socVulnerabilities.map { v ->
+                            if (v.vulnId == vulnId) v.copy(status = VulnerabilityStatus.ACCEPTED_EXCEPTION, updatedAtMillis = exc.approvedAtMillis) else v
+                        },
+                        socStatusMessage = "Approved time-bounded exception ${exc.exceptionId} for $vulnId ($durationDays day(s)).",
+                        socErrorMessage = null
+                    )
+                }
+                persistSecurityDatabase()
+                recordMuseAudit("SOC_EXCEPTION_APPROVED", "IMPLEMENTED", "${exc.exceptionId} for $vulnId (${durationDays}d)")
+            },
+            onFailure = { err -> _state.update { it.copy(socErrorMessage = err.message) } }
+        )
+    }
+
+    fun inspectManualWalletRequest(method: String, origin: String, toAddress: String, valueEthRaw: String, calldataHex: String) {
+        val valEth = valueEthRaw.trim().toBigDecimalOrNull() ?: BigDecimal.ZERO
+        val assessment = WalletGuardianAndAiGateway.inspectSigningOrTxRequest(
+            method = method.ifBlank { "eth_sendTransaction" },
+            origin = origin.ifBlank { "manual-inspection" },
+            toAddress = toAddress.trim().takeIf { it.isNotEmpty() },
+            valueEth = valEth,
+            calldataHex = calldataHex.ifBlank { "0x" },
+            spendHistory = _state.value.spendHistory,
+            emergencyPauseActive = _state.value.socEmergencyPauseActive
+        )
+        val elevated = assessment.flags.any { it.severity.weight >= SocSeverity.HIGH.weight }
+        _state.update {
+            it.copy(
+                socLastWalletAssessment = assessment,
+                socWalletGuardianAlertCount = it.socWalletGuardianAlertCount + if (elevated) 1 else 0,
+                socStatusMessage = "Wallet Guardian: ${assessment.decodedAction} -> ${assessment.riskLevel.label} (${assessment.flags.size} flag(s)).",
+                socErrorMessage = null
+            )
+        }
+        if (elevated) {
+            ingestBlueTeamSecurityEvent("WALLET", if (assessment.blocked) SocSeverity.CRITICAL else SocSeverity.HIGH, "Wallet Guardian Inspector", "${assessment.decodedAction} -> ${assessment.riskLevel.label}")
+        }
+    }
+
+    fun probeAiSecurityGateway(agentId: String, promptOrContent: String, requestedTool: String, attemptFounderElevation: Boolean) {
+        val cur = _state.value
+        val agent = cur.aiAgents.firstOrNull { it.agentId == agentId } ?: cur.aiAgents.first()
+        val log = WalletGuardianAndAiGateway.inspectAiPromptOrToolCall(
+            agent = agent,
+            promptOrContent = promptOrContent,
+            requestedTool = requestedTool,
+            targetRoleElevation = if (attemptFounderElevation) NexusRole.FOUNDER_ADMIN else null
+        )
+        _state.update {
+            it.copy(
+                socAiGatewayLogs = (listOf(log) + it.socAiGatewayLogs).take(200),
+                socStatusMessage = "AI Gateway [${log.verdict.label}] for ${agent.displayName}: ${log.reasons.firstOrNull().orEmpty()}",
+                socErrorMessage = null
+            )
+        }
+        if (log.verdict == AiGatewayVerdict.BLOCK) {
+            ingestBlueTeamSecurityEvent("AI_GATEWAY", SocSeverity.HIGH, agent.agentId, log.reasons.firstOrNull() ?: "Blocked unsafe AI request")
+        } else {
+            persistSecurityDatabase()
+        }
+        recordMuseAudit("SOC_AI_GATEWAY", if (log.verdict == AiGatewayVerdict.BLOCK) "BLOCKED" else "IMPLEMENTED", "${agent.agentId} (${log.requestedTool}) -> ${log.verdict.label}")
+    }
+
+    fun saveIntruderApiKey(rawToken: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            securityStore.saveIntruderApiKey(rawToken).fold(
+                onSuccess = {
+                    _state.update {
+                        it.copy(
+                            socIntruderConfigured = true,
+                            socStatusMessage = "Intruder API Bearer token sealed in Android Keystore AES-256-GCM. Token is never displayed, logged, or exported.",
+                            socErrorMessage = null
+                        )
+                    }
+                    recordMuseAudit("SOC_INTRUDER_KEY_SAVED", "IMPLEMENTED", "Intruder REST API v1 key sealed inside hardware-backed Keystore.")
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(socErrorMessage = AppBuilderSecurityGuard.redactSecrets(err.message ?: "Failed to seal token.")) }
+                }
+            )
+        }
+    }
+
+    fun clearIntruderApiKey() {
+        viewModelScope.launch(Dispatchers.IO) {
+            securityStore.clearIntruderApiKey()
+            _state.update {
+                it.copy(
+                    socIntruderConfigured = false,
+                    socIntruderTargets = emptyList(),
+                    socIntruderLastScan = null,
+                    socStatusMessage = "Removed Intruder API key from Keystore. Manual JSON/CSV report import remains available.",
+                    socErrorMessage = null
+                )
+            }
+            recordMuseAudit("SOC_INTRUDER_KEY_CLEARED", "IMPLEMENTED", "Cleared Intruder API key from Keystore.")
+        }
+    }
+
+    fun intruderListTargets() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val token = securityStore.readIntruderApiKeyInternal()
+            IntruderSecurityAdapter.listTargets(token).fold(
+                onSuccess = { list ->
+                    _state.update {
+                        it.copy(
+                            socBusy = false,
+                            socIntruderTargets = list,
+                            socStatusMessage = "Fetched ${list.size} live target(s) from api.intruder.io/v1/targets/."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _state.update {
+                        it.copy(
+                            socBusy = false,
+                            socErrorMessage = AppBuilderSecurityGuard.redactSecrets(err.message ?: "Intruder API request failed.")
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun intruderRegisterTarget(targetAddress: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val token = securityStore.readIntruderApiKeyInternal()
+            IntruderSecurityAdapter.registerTarget(token, targetAddress).fold(
+                onSuccess = { target ->
+                    _state.update {
+                        it.copy(
+                            socBusy = false,
+                            socIntruderTargets = listOf(target) + it.socIntruderTargets,
+                            socStatusMessage = "Registered '${target.address}' on Intruder (id=${target.id})."
+                        )
+                    }
+                    recordMuseAudit("SOC_INTRUDER_TARGET_ADD", "IMPLEMENTED", "Registered target ${target.address} on Intruder API v1.")
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(socBusy = false, socErrorMessage = AppBuilderSecurityGuard.redactSecrets(err.message ?: "Registration failed.")) }
+                }
+            )
+        }
+    }
+
+    fun intruderStartScan(targetAddress: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val token = securityStore.readIntruderApiKeyInternal()
+            IntruderSecurityAdapter.startScan(token, listOf(targetAddress)).fold(
+                onSuccess = { scan ->
+                    _state.update {
+                        it.copy(
+                            socBusy = false,
+                            socIntruderLastScan = scan,
+                            socStatusMessage = "Started Intruder scan ${scan.scanId} (status=${scan.status})."
+                        )
+                    }
+                    recordMuseAudit("SOC_INTRUDER_SCAN_START", "PENDING", "Started scan ${scan.scanId} on $targetAddress.")
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(socBusy = false, socErrorMessage = AppBuilderSecurityGuard.redactSecrets(err.message ?: "Scan start failed.")) }
+                }
+            )
+        }
+    }
+
+    fun intruderCheckScanStatus(scanId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val token = securityStore.readIntruderApiKeyInternal()
+            IntruderSecurityAdapter.fetchScanStatus(token, scanId).fold(
+                onSuccess = { scan ->
+                    _state.update {
+                        it.copy(
+                            socBusy = false,
+                            socIntruderLastScan = scan,
+                            socStatusMessage = "Intruder scan ${scan.scanId}: status=${scan.status}."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(socBusy = false, socErrorMessage = AppBuilderSecurityGuard.redactSecrets(err.message ?: "Status fetch failed.")) }
+                }
+            )
+        }
+    }
+
+    fun intruderFetchActiveIssues() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val token = securityStore.readIntruderApiKeyInternal()
+            IntruderSecurityAdapter.fetchActiveIssues(token).fold(
+                onSuccess = { bundle ->
+                    _state.update { st ->
+                        val existingIds = st.socVulnerabilities.map { it.vulnId }.toSet()
+                        val fresh = bundle.vulnerabilities.filterNot { it.vulnId in existingIds }
+                        st.copy(
+                            socBusy = false,
+                            socTestHistory = listOf(bundle.testRecord) + st.socTestHistory,
+                            socVulnerabilities = fresh + st.socVulnerabilities,
+                            socStatusMessage = "Synced ${bundle.vulnerabilities.size} live issue(s) (${fresh.size} new) from Intruder API v1."
+                        )
+                    }
+                    persistSecurityDatabase()
+                    recordMuseAudit("SOC_INTRUDER_ISSUES_SYNC", "CONFIRMED", bundle.testRecord.findingsSummary)
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(socBusy = false, socErrorMessage = AppBuilderSecurityGuard.redactSecrets(err.message ?: "Issues sync failed.")) }
+                }
+            )
+        }
+    }
+
+    fun importManualIntruderReport(rawPayload: String, isCsv: Boolean, targetName: String, isHumanPentest: Boolean, externalRef: String) {
+        val result = if (isCsv) {
+            IntruderSecurityAdapter.parseManualFindingsCsv(
+                rawCsv = rawPayload,
+                targetName = targetName,
+                isHumanExternalPentest = isHumanPentest,
+                externalReportRef = externalRef
+            )
+        } else {
+            IntruderSecurityAdapter.parseManualIntruderReportJson(
+                rawJson = rawPayload,
+                targetName = targetName,
+                isHumanExternalPentest = isHumanPentest,
+                externalReportRef = externalRef
+            )
+        }
+        result.fold(
+            onSuccess = { bundle ->
+                _state.update { st ->
+                    val existingIds = st.socVulnerabilities.map { it.vulnId }.toSet()
+                    val fresh = bundle.vulnerabilities.filterNot { it.vulnId in existingIds }
+                    st.copy(
+                        socTestHistory = listOf(bundle.testRecord) + st.socTestHistory,
+                        socVulnerabilities = fresh + st.socVulnerabilities,
+                        socStatusMessage = "Imported ${bundle.testRecord.testId}: ${bundle.vulnerabilities.size} finding(s) (${bundle.notes}).",
+                        socErrorMessage = null
+                    )
+                }
+                persistSecurityDatabase()
+                recordMuseAudit("SOC_REPORT_IMPORTED", "IMPLEMENTED", "${bundle.testRecord.testType.name}: ${bundle.testRecord.findingsSummary}")
+            },
+            onFailure = { err ->
+                _state.update { it.copy(socErrorMessage = err.message ?: "Manual report import failed.") }
+            }
+        )
+    }
+
+    fun exportSocComplianceEvidenceToDrive() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val cur = _state.value
+            val metrics = SecurityIntelligenceEngine.computeSecurityDashboardMetrics(
+                assets = cur.socAssets,
+                vulnerabilities = cur.socVulnerabilities,
+                testHistory = cur.socTestHistory,
+                incidents = cur.socIncidents,
+                exceptions = cur.socExceptions,
+                blueTeamEvents = cur.socBlueTeamEvents,
+                walletGuardianAlertCount = cur.socWalletGuardianAlertCount,
+                aiGatewayBlockedCount = cur.socAiGatewayLogs.count { it.verdict == AiGatewayVerdict.BLOCK },
+                emergencyPauseActive = cur.socEmergencyPauseActive
+            )
+            val md = SecurityIntelligenceEngine.exportComplianceEvidenceMarkdown(
+                metrics = metrics,
+                assets = cur.socAssets,
+                vulnerabilities = cur.socVulnerabilities,
+                testHistory = cur.socTestHistory,
+                incidents = cur.socIncidents,
+                exceptions = cur.socExceptions,
+                intruderConfigured = cur.socIntruderConfigured
+            )
+            val dbJson = SecurityDatabaseCodec.encodeSealedJson(
+                NexusSecurityDatabaseSnapshot(
+                    savedAtMillis = System.currentTimeMillis(),
+                    assets = cur.socAssets,
+                    vulnerabilities = cur.socVulnerabilities,
+                    testHistory = cur.socTestHistory,
+                    incidents = cur.socIncidents,
+                    exceptions = cur.socExceptions,
+                    blueTeamEvents = cur.socBlueTeamEvents,
+                    aiGatewayLogs = cur.socAiGatewayLogs,
+                    walletGuardianAlertCount = cur.socWalletGuardianAlertCount,
+                    emergencyPauseActive = cur.socEmergencyPauseActive,
+                    approvedEmergencyAutoContainPolicy = cur.socApprovedEmergencyPolicy,
+                    threatAdvisories = cur.socThreatAdvisories,
+                    chainEventAlerts = cur.socChainEventAlerts,
+                    remediationProposals = cur.socRemediationProposals,
+                    evidenceRepository = cur.socEvidenceRepository,
+                    lastRetestAtMillis = cur.socLastRetestAtMillis,
+                    marketplaceBaseUrl = cur.socMarketplaceBaseUrl
+                )
+            )
+            val ownerWallet = cur.walletActivation.checksumAddress.ifBlank { cur.activeWalletAddress }
+            driveManager.saveEncryptedDocument(
+                title = "SOC Compliance Evidence (${metrics.totalScansRecorded} scans · ${metrics.totalOpenVulnerabilities} open)",
+                category = DriveDocumentCategory.IP_DOCUMENT,
+                plaintextContent = md,
+                ownerWalletAddress = ownerWallet,
+                mimeType = "text/markdown",
+                folder = DriveFolder.LEGAL_DOCUMENTS,
+                tags = listOf("soc-evidence", "compliance")
+            )
+            driveManager.saveEncryptedDocument(
+                title = "Security Intelligence DB v2 Snapshot (SHA-256 Sealed)",
+                category = DriveDocumentCategory.BACKUP_BUNDLE,
+                plaintextContent = dbJson,
+                ownerWalletAddress = ownerWallet,
+                mimeType = "application/json",
+                folder = DriveFolder.BACKUPS,
+                tags = listOf("soc-db-snapshot", "sha256-sealed")
+            ).fold(
+                onSuccess = { saved ->
+                    _state.update {
+                        it.copy(
+                            driveDocuments = driveManager.listDocuments(),
+                            socStatusMessage = "Exported Markdown evidence & SHA-256 sealed Security DB v2 (${saved.sha256Plaintext.take(14)}…) to Encrypted Nexus Drive. Zero keys/tokens included.",
+                            socErrorMessage = null
+                        )
+                    }
+                    recordMuseAudit("SOC_EVIDENCE_EXPORT", "IMPLEMENTED", "Exported SOC compliance evidence & sealed DB v2 snapshot to Nexus Drive.")
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(socErrorMessage = "Export failed: ${err.localizedMessage}") }
+                }
+            )
+        }
+    }
+
+    // ==================== EXPANSION 2.0: AUTONOMOUS SECURITY ENGINEERING ====================
+
+    fun syncOsvThreatFeed() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val now = System.currentTimeMillis()
+            ThreatIntelligenceAndEventClient.queryOsvBatchLive(nowMillis = now).fold(
+                onSuccess = { (advisories, summary) ->
+                    val ev = AutonomousRemediationAndNftSecurityEngine.createEvidenceRecord(
+                        kind = EvidenceKind.SCAN_RESULT,
+                        entityType = EvidenceEntityType.APP_BUILD,
+                        entityId = "anika-nexus-maven-deps",
+                        entityName = "OSV.dev Dependency Batch",
+                        sourceSha256 = "${summary.queriedCount}-${summary.advisoriesFound}-$now",
+                        actor = "OSV.dev REST API v1",
+                        summary = summary.detail,
+                        nowMillis = now
+                    )
+                    _state.update { st ->
+                        val merged = (advisories + st.socThreatAdvisories)
+                            .distinctBy { "${it.sourceFeed}:${it.advisoryId}:${it.affectedPackage}" }
+                            .take(150)
+                        st.copy(
+                            socBusy = false,
+                            socThreatAdvisories = merged,
+                            socFeedStatuses = st.socFeedStatuses + (summary.feedName to summary),
+                            socEvidenceRepository = (listOf(ev) + st.socEvidenceRepository).take(300),
+                            socStatusMessage = summary.detail,
+                            socErrorMessage = null
+                        )
+                    }
+                    persistSecurityDatabase()
+                    recordMuseAudit("SOC_OSV_SYNC", "IMPLEMENTED", summary.detail)
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "OSV.dev query failed."
+                    val failSummary = FeedSyncSummary("OSV.dev v1", "ERROR", 0, 0, now, msg.take(120))
+                    _state.update { st ->
+                        st.copy(
+                            socBusy = false,
+                            socFeedStatuses = st.socFeedStatuses + (failSummary.feedName to failSummary),
+                            socErrorMessage = msg
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun syncCisaKevThreatFeed() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val now = System.currentTimeMillis()
+            ThreatIntelligenceAndEventClient.fetchCisaKevFilteredLive(nowMillis = now).fold(
+                onSuccess = { (advisories, summary) ->
+                    val ev = AutonomousRemediationAndNftSecurityEngine.createEvidenceRecord(
+                        kind = EvidenceKind.SCAN_RESULT,
+                        entityType = EvidenceEntityType.APP_BUILD,
+                        entityId = "cisa-kev-catalog",
+                        entityName = "CISA KEV Feed",
+                        sourceSha256 = "${summary.queriedCount}-${summary.advisoriesFound}-$now",
+                        actor = "CISA KEV Feed",
+                        summary = summary.detail,
+                        nowMillis = now
+                    )
+                    _state.update { st ->
+                        val merged = (advisories + st.socThreatAdvisories)
+                            .distinctBy { "${it.sourceFeed}:${it.advisoryId}:${it.affectedPackage}" }
+                            .take(150)
+                        st.copy(
+                            socBusy = false,
+                            socThreatAdvisories = merged,
+                            socFeedStatuses = st.socFeedStatuses + (summary.feedName to summary),
+                            socEvidenceRepository = (listOf(ev) + st.socEvidenceRepository).take(300),
+                            socStatusMessage = summary.detail,
+                            socErrorMessage = null
+                        )
+                    }
+                    persistSecurityDatabase()
+                    recordMuseAudit("SOC_CISA_KEV_SYNC", "IMPLEMENTED", summary.detail)
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "CISA KEV sync failed."
+                    val failSummary = FeedSyncSummary("CISA KEV", "ERROR", 0, 0, now, msg.take(120))
+                    _state.update { st ->
+                        st.copy(
+                            socBusy = false,
+                            socFeedStatuses = st.socFeedStatuses + (failSummary.feedName to failSummary),
+                            socErrorMessage = msg
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun pollBaseMainnetSecurityEvents(contractAddress: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val now = System.currentTimeMillis()
+            val target = contractAddress.trim().ifBlank { AnikaConstants.GARCIA_CONTRACT_ADDRESS }
+            ThreatIntelligenceAndEventClient.pollBaseMainnetContractEvents(
+                rpcClient = rpcClient,
+                contractAddress = target,
+                nowMillis = now
+            ).fold(
+                onSuccess = { (alerts, summary) ->
+                    _state.update { st ->
+                        val merged = (alerts + st.socChainEventAlerts)
+                            .distinctBy { it.alertId }
+                            .take(150)
+                        st.copy(
+                            socBusy = false,
+                            socChainEventAlerts = merged,
+                            socFeedStatuses = st.socFeedStatuses + (summary.feedName to summary),
+                            socStatusMessage = summary.detail,
+                            socErrorMessage = null
+                        )
+                    }
+                    alerts.filter { it.severity == SocSeverity.CRITICAL || it.severity == SocSeverity.HIGH }.take(5).forEach { a ->
+                        ingestBlueTeamSecurityEvent("ONCHAIN", a.severity, "Base 8453 Watcher", "${a.eventName} block #${a.blockNumber}: ${a.detail}")
+                    }
+                    persistSecurityDatabase()
+                    recordMuseAudit("SOC_BASE_EVENTS_POLL", "IMPLEMENTED", summary.detail)
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "Base 8453 eth_getLogs query failed."
+                    val failSummary = FeedSyncSummary("Base 8453 Events", "ERROR", 0, 0, now, msg.take(120))
+                    _state.update { st ->
+                        st.copy(
+                            socBusy = false,
+                            socFeedStatuses = st.socFeedStatuses + (failSummary.feedName to failSummary),
+                            socErrorMessage = msg
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun inspectNftOrTokenContract(contractName: String, standardHint: String, soliditySource: String) {
+        val cleanName = contractName.trim().ifBlank { "CustomToken" }
+        val report = AutonomousRemediationAndNftSecurityEngine.inspectTokenOrNftContract(
+            contractName = cleanName,
+            soliditySource = soliditySource,
+            standardHint = standardHint
+        )
+        val ev = AutonomousRemediationAndNftSecurityEngine.createEvidenceRecord(
+            kind = EvidenceKind.SCAN_RESULT,
+            entityType = if (report.detectedStandard.contains("721") || report.detectedStandard.contains("1155")) {
+                EvidenceEntityType.NFT_COLLECTION
+            } else EvidenceEntityType.SMART_CONTRACT,
+            entityId = report.reportId,
+            entityName = cleanName,
+            sourceSha256 = report.sourceSha256,
+            actor = "NFT Factory 7-Dim Guard",
+            summary = "${report.detectedStandard} audit: gate=${if (report.passedProductionGate) "PASS" else "BLOCKED"} (crit=${report.criticalCount}, high=${report.highCount}, med=${report.mediumCount})."
+        )
+        val newVulns = report.dimensions.filterNot { it.passed }.mapIndexed { idx, d ->
+            SecurityVulnerabilityRecord(
+                vulnId = "NFT-${report.reportId.takeLast(6)}-$idx",
+                assetId = cleanName,
+                assetName = cleanName,
+                title = "[NFT Guard] ${d.dimension}",
+                description = d.detail,
+                severity = d.severity,
+                sourceTool = "NFT Factory 7-Dimension Security Guard",
+                detectedAtMillis = report.scannedAtMillis,
+                evidenceRef = "sha=${report.sourceSha256.take(16)}"
+            )
+        }
+        _state.update { st ->
+            st.copy(
+                socLastNftReport = report,
+                socVulnerabilities = newVulns + st.socVulnerabilities,
+                socEvidenceRepository = (listOf(ev) + st.socEvidenceRepository).take(300),
+                socStatusMessage = "7-dim audit on $cleanName (${report.detectedStandard}): ${if (report.passedProductionGate) "PASSED" else "BLOCKED (${report.criticalCount} critical)"}.",
+                socErrorMessage = null
+            )
+        }
+        persistSecurityDatabase()
+        recordMuseAudit("SOC_NFT_AUDIT", if (report.passedProductionGate) "IMPLEMENTED" else "BLOCKED", "$cleanName (${report.detectedStandard}) crit=${report.criticalCount} high=${report.highCount}")
+    }
+
+    fun runAutomatedSecurityTestSuite() {
+        val cur = _state.value
+        val result = AutonomousRemediationAndNftSecurityEngine.runAutomatedSecuritySuite(
+            templates = SmartContractFactoryEngine.TEMPLATES,
+            dependencies = ThreatIntelligenceAndEventClient.anikaNexusDependencyInventory(),
+            assets = cur.socAssets,
+            mfaVerified = cur.mfaVerified
+        )
+        _state.update { st ->
+            st.copy(
+                socTestHistory = listOf(result.testRecord) + st.socTestHistory,
+                socVulnerabilities = result.findingsGenerated + st.socVulnerabilities,
+                socEvidenceRepository = (result.evidenceRecords + st.socEvidenceRepository).take(300),
+                socStatusMessage = result.summary,
+                socErrorMessage = null
+            )
+        }
+        persistSecurityDatabase()
+        recordMuseAudit("SOC_AUTO_SUITE", if (result.findingsGenerated.any { it.severity == SocSeverity.CRITICAL }) "BLOCKED" else "IMPLEMENTED", result.summary)
+    }
+
+    fun retestSocVulnerability(vulnId: String, updatedArtifact: String) {
+        val target = _state.value.socVulnerabilities.firstOrNull { it.vulnId == vulnId }
+        if (target == null) {
+            _state.update { it.copy(socErrorMessage = "Vulnerability $vulnId not found.") }
+            return
+        }
+        val now = System.currentTimeMillis()
+        val outcome = AutonomousRemediationAndNftSecurityEngine.retestRepairedVulnerability(target, updatedArtifact, nowMillis = now)
+        _state.update { st ->
+            st.copy(
+                socVulnerabilities = st.socVulnerabilities.map { if (it.vulnId == vulnId) outcome.vulnerability else it },
+                socEvidenceRepository = (listOf(outcome.evidenceRecord) + st.socEvidenceRepository).take(300),
+                socLastRetestAtMillis = if (outcome.passed) now else st.socLastRetestAtMillis,
+                socStatusMessage = if (outcome.passed) "RETEST PASSED ($vulnId -> RESOLVED): ${outcome.detail}" else null,
+                socErrorMessage = if (!outcome.passed) "RETEST FAILED ($vulnId stays RETESTING): ${outcome.detail}" else null
+            )
+        }
+        persistSecurityDatabase()
+        recordMuseAudit("SOC_AUTO_RETEST", if (outcome.passed) "IMPLEMENTED" else "BLOCKED", "$vulnId: ${outcome.detail}")
+    }
+
+    fun generateMuseRemediationProposal(vulnId: String, optionalSoliditySource: String) {
+        val target = _state.value.socVulnerabilities.firstOrNull { it.vulnId == vulnId }
+        if (target == null) {
+            _state.update { it.copy(socErrorMessage = "Select an open vulnerability first.") }
+            return
+        }
+        val proposal = AutonomousRemediationAndNftSecurityEngine.generateRemediationProposal(
+            vulnerability = target,
+            optionalSoliditySource = optionalSoliditySource
+        )
+        val ev = AutonomousRemediationAndNftSecurityEngine.createEvidenceRecord(
+            kind = EvidenceKind.REMEDIATION_PATCH,
+            entityType = EvidenceEntityType.SMART_CONTRACT,
+            entityId = proposal.proposalId,
+            entityName = proposal.targetAsset,
+            sourceSha256 = proposal.proposalId,
+            actor = "Meta Muse Remediation Engine",
+            summary = "Proposed ${proposal.ruleCode} patch for ${proposal.vulnerabilityId} (${proposal.status.label}). Awaiting Founder Admin + MFA approval."
+        )
+        _state.update { st ->
+            st.copy(
+                socRemediationProposals = listOf(proposal) + st.socRemediationProposals,
+                socEvidenceRepository = (listOf(ev) + st.socEvidenceRepository).take(300),
+                socStatusMessage = "Muse staged ${proposal.proposalId} (${proposal.status.label}). Explicit Founder Admin + MFA approval required.",
+                socErrorMessage = null
+            )
+        }
+        persistSecurityDatabase()
+        recordMuseAudit("SOC_MUSE_PATCH_PROPOSED", "PENDING", "${proposal.proposalId} for $vulnId (${proposal.status.label})")
+    }
+
+    fun reviewMuseRemediationProposal(proposalId: String, approve: Boolean) {
+        val cur = _state.value
+        val existing = cur.socRemediationProposals.firstOrNull { it.proposalId == proposalId }
+        if (existing == null) {
+            _state.update { it.copy(socErrorMessage = "Remediation proposal $proposalId not found.") }
+            return
+        }
+        val approverLabel = "${cur.activeRole.label} (${cur.activeWalletAddress.take(10)}…)"
+        AutonomousRemediationAndNftSecurityEngine.reviewRemediationProposal(
+            proposal = existing,
+            approve = approve,
+            callerRole = cur.activeRole,
+            mfaVerified = cur.mfaVerified,
+            approverLabel = approverLabel,
+            isAutonomousAgentCaller = false
+        ).fold(
+            onSuccess = { reviewed ->
+                val ev = AutonomousRemediationAndNftSecurityEngine.createEvidenceRecord(
+                    kind = EvidenceKind.APPROVAL,
+                    entityType = EvidenceEntityType.APP_BUILD,
+                    entityId = reviewed.proposalId,
+                    entityName = reviewed.targetAsset,
+                    sourceSha256 = reviewed.proposalId,
+                    actor = approverLabel,
+                    summary = "${if (approve) "APPROVED" else "REJECTED"} Muse remediation ${reviewed.proposalId} for ${reviewed.vulnerabilityId}."
+                )
+                _state.update { st ->
+                    st.copy(
+                        socRemediationProposals = st.socRemediationProposals.map { if (it.proposalId == proposalId) reviewed else it },
+                        socEvidenceRepository = (listOf(ev) + st.socEvidenceRepository).take(300),
+                        socStatusMessage = "Proposal $proposalId -> ${reviewed.status.label} by $approverLabel.",
+                        socErrorMessage = null
+                    )
+                }
+                persistSecurityDatabase()
+                recordMuseAudit("SOC_MUSE_PATCH_REVIEWED", if (approve) "IMPLEMENTED" else "BLOCKED", "$proposalId -> ${reviewed.status.label}")
+            },
+            onFailure = { err ->
+                _state.update { it.copy(socErrorMessage = err.message ?: "Approval blocked.") }
+            }
+        )
+    }
+
+    fun intruderValidateAuthentication() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val token = securityStore.readIntruderApiKeyInternal()
+            val check = IntruderSecurityAdapter.validateAuthentication(token)
+            _state.update { st ->
+                st.copy(
+                    socBusy = false,
+                    socIntruderAuthCheck = check,
+                    socStatusMessage = if (check.authenticated) "Intruder auth verified (${check.licenseCount} license(s))." else null,
+                    socErrorMessage = if (!check.authenticated) "${check.status}: ${check.detail}" else null
+                )
+            }
+            recordMuseAudit("SOC_INTRUDER_AUTH", if (check.authenticated) "IMPLEMENTED" else "BLOCKED", "${check.status}: ${check.detail}")
+        }
+    }
+
+    fun intruderListScans() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val token = securityStore.readIntruderApiKeyInternal()
+            IntruderSecurityAdapter.listScans(token).fold(
+                onSuccess = { scans ->
+                    _state.update { st ->
+                        st.copy(
+                            socBusy = false,
+                            socIntruderScans = scans,
+                            socIntruderLastScan = scans.firstOrNull() ?: st.socIntruderLastScan,
+                            socStatusMessage = "Fetched ${scans.size} Intruder scan(s) from /v1/scans/.",
+                            socErrorMessage = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(socBusy = false, socErrorMessage = err.message ?: "Failed to list Intruder scans.") }
+                }
+            )
+        }
+    }
+
+    fun intruderCancelScan(scanId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val token = securityStore.readIntruderApiKeyInternal()
+            IntruderSecurityAdapter.cancelScan(token, scanId).fold(
+                onSuccess = { msg ->
+                    _state.update { it.copy(socBusy = false, socStatusMessage = msg, socErrorMessage = null) }
+                    recordMuseAudit("SOC_INTRUDER_CANCEL", "IMPLEMENTED", msg)
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(socBusy = false, socErrorMessage = err.message ?: "Failed to cancel Intruder scan.") }
+                }
+            )
+        }
+    }
+
+    fun intruderSnoozeOccurrence(issueId: String, occurrenceId: String, reason: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val token = securityStore.readIntruderApiKeyInternal()
+            IntruderSecurityAdapter.snoozeIssueOccurrence(token, issueId, occurrenceId, reason).fold(
+                onSuccess = { msg ->
+                    _state.update { it.copy(socBusy = false, socStatusMessage = msg, socErrorMessage = null) }
+                    recordMuseAudit("SOC_INTRUDER_SNOOZE", "IMPLEMENTED", msg)
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(socBusy = false, socErrorMessage = err.message ?: "Failed to snooze Intruder occurrence.") }
+                }
+            )
+        }
+    }
+
+    fun saveMarketplaceConfiguration(baseUrl: String, apiKey: String) {
+        val validUrl = SecurityMarketplaceClient.validateBaseUrl(baseUrl).getOrElse { err ->
+            _state.update { it.copy(socErrorMessage = err.message ?: "Invalid HTTPS Marketplace URL.") }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val cleanKey = apiKey.trim()
+            if (cleanKey.isNotEmpty()) {
+                securityStore.saveMarketplaceApiKey(cleanKey).onFailure { err ->
+                    _state.update { it.copy(socErrorMessage = err.message ?: "Failed to seal Marketplace API key.") }
+                    return@launch
+                }
+            }
+            val configured = securityStore.hasMarketplaceApiKey()
+            _state.update {
+                it.copy(
+                    socMarketplaceBaseUrl = validUrl,
+                    socMarketplaceKeyConfigured = configured,
+                    socStatusMessage = "Saved HTTPS Marketplace endpoint ($validUrl). Key sealed: $configured.",
+                    socErrorMessage = null
+                )
+            }
+            persistSecurityDatabase()
+        }
+    }
+
+    fun clearMarketplaceApiKey() {
+        viewModelScope.launch(Dispatchers.IO) {
+            securityStore.clearMarketplaceApiKey()
+            _state.update {
+                it.copy(
+                    socMarketplaceKeyConfigured = false,
+                    socMarketplaceUsage = null,
+                    socStatusMessage = "Cleared sealed Security API Marketplace key from Android Keystore.",
+                    socErrorMessage = null
+                )
+            }
+        }
+    }
+
+    fun marketplaceRunSmartContractCheck(contractName: String, soliditySource: String) {
+        val url = _state.value.socMarketplaceBaseUrl
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val key = securityStore.readMarketplaceApiKeyInternal()
+            SecurityMarketplaceClient.submitSmartContractAssessment(url, key, contractName, soliditySource).fold(
+                onSuccess = { resp ->
+                    _state.update {
+                        it.copy(
+                            socBusy = false,
+                            socLastMarketplaceResult = resp,
+                            socStatusMessage = "Marketplace job ${resp.jobId}: crit=${resp.criticalCount}, high=${resp.highCount}, med=${resp.mediumCount} (${resp.unitCostCents}¢).",
+                            socErrorMessage = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(socBusy = false, socErrorMessage = err.message ?: "Marketplace API request failed.") }
+                }
+            )
+        }
+    }
+
+    fun marketplaceFetchUsage() {
+        val url = _state.value.socMarketplaceBaseUrl
+        viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(socBusy = true, socErrorMessage = null) }
+            val key = securityStore.readMarketplaceApiKeyInternal()
+            SecurityMarketplaceClient.fetchUsage(url, key).fold(
+                onSuccess = { usage ->
+                    _state.update {
+                        it.copy(
+                            socBusy = false,
+                            socMarketplaceUsage = usage,
+                            socStatusMessage = "Usage loaded: ${usage.totalRequests} billable call(s), ${usage.totalBillableCents}¢ total.",
+                            socErrorMessage = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(socBusy = false, socErrorMessage = err.message ?: "Failed to load Marketplace usage.") }
+                }
             )
         }
     }

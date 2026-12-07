@@ -75,6 +75,7 @@ import com.example.domain.MasterIpAccountingReport
 import com.example.domain.TxStageOutcome
 import com.example.domain.VaultCollateralState
 import com.example.ui.MainnetExecutionUiState
+import com.example.ui.SocUiActions
 import com.example.domain.NexusRole
 import com.example.domain.PrivilegedAction
 import com.example.domain.SmartContractTemplate
@@ -83,6 +84,7 @@ import com.example.ui.components.AiLabAndSecurityTab
 import com.example.ui.components.MasterCommandCenterTab
 import com.example.ui.components.MetricTile
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.SecurityOperationsCenterTab
 import com.example.ui.components.SmartContractFactoryTab
 import com.example.ui.components.StatusPill
 import com.example.ui.components.StatusTone
@@ -139,7 +141,8 @@ fun MainnetExecutionHubScreen(
     onAddDevTask: (String, String, Boolean) -> Unit = { _, _, _ -> },
     onAdvanceDevTask: (String) -> Unit = {},
     onExportRecoverySnapshot: () -> Unit = {},
-    onRestoreRecoverySnapshot: () -> Unit = {}
+    onRestoreRecoverySnapshot: () -> Unit = {},
+    socActions: SocUiActions = SocUiActions()
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(
@@ -151,7 +154,8 @@ fun MainnetExecutionHubScreen(
         "Contract Factory",
         "Ledger & Treasury",
         "AI Lab & Security",
-        "Meta Muse Agent"
+        "Meta Muse Agent",
+        "Security SOC"
     )
 
     LaunchedEffect(assets.size, vaultPositions.size, trackedTransactions.size, walletAddress) {
@@ -296,6 +300,10 @@ fun MainnetExecutionHubScreen(
                     )
                 },
                 onOpenWeb3BrowserDrive = onOpenWeb3BrowserDrive
+            )
+            9 -> SecurityOperationsCenterTab(
+                state = state,
+                actions = socActions
             )
         }
     }

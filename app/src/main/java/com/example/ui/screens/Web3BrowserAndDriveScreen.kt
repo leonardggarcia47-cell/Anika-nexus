@@ -257,8 +257,45 @@ private fun Web3BrowserTab(
         }
 
         state.pendingDAppRequests.firstOrNull()?.let { req ->
+            val wg = req.guardianAssessment
             TerminalCard(highlightBorder = true) {
-                Text("DAPP REQUEST: ${req.method} (${req.origin})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "DAPP REQUEST: ${req.method} (${req.origin})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (wg != null) {
+                        StatusPill(
+                            label = wg.riskLevel.label,
+                            tone = when {
+                                wg.blocked -> StatusTone.ERROR
+                                wg.flags.isNotEmpty() -> StatusTone.WARNING
+                                else -> StatusTone.SUCCESS
+                            }
+                        )
+                    }
+                }
+                if (wg != null) {
+                    Text(
+                        "Wallet Guardian: ${wg.decodedAction}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (wg.blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    )
+                    wg.flags.forEach { flag ->
+                        Text(
+                            "• [${flag.code}] ${flag.title}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
                 Text(req.paramsJson.take(200), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

@@ -400,6 +400,64 @@ object SmartContractFactoryEngine {
         if (!clean.contains("SPDX-License-Identifier")) {
             findings.add(SoliditySecurityFinding(SecurityFindingSeverity.INFO, "SOL-008", "Add SPDX-License-Identifier header for BaseScan source verification."))
         }
+        // SOL-009: Signature recovery (ecrecover) without zero-address or nonce replay guard
+        if (clean.contains("ecrecover(")) {
+            val hasZeroCheck = clean.contains("!= address(0)")
+            val hasNonceOrUsed = clean.contains("nonce", ignoreCase = true) || clean.contains("usedSig", ignoreCase = true) || clean.contains("usedHash", ignoreCase = true)
+            if (!hasZeroCheck) {
+                findings.add(SoliditySecurityFinding(SecurityFindingSeverity.HIGH, "SOL-009", "ecrecover() without address(0) validation allows invalid-signature bypass; prefer OpenZeppelin ECDSA.recover."))
+            } else if (!hasNonceOrUsed) {
+                findings.add(SoliditySecurityFinding(SecurityFindingSeverity.MEDIUM, "SOL-009B", "ecrecover() detected without visible nonce/replay protection; include EIP-712 domain separator and per-signer nonce."))
+            }
+        }
+        // SOL-010: Unchecked arithmetic blocks
+        if (Regex("\\bunchecked\\s*\\{").containsMatchIn(clean)) {
+            findings.add(SoliditySecurityFinding(SecurityFindingSeverity.MEDIUM, "SOL-010", "unchecked { } arithmetic block detected; verify overflow/underflow bounds cannot be triggered by user inputs."))
+        }
+        // SOL-011: Privileged functions missing explicit access-control modifier or msg.sender check
+        val privilegedFnRegex = Regex("function\\s+(mint|burnFrom|withdraw|transferOwnership|setFee|pause|unpause|upgradeTo)\\s*\\([^)]*\\)\\s*(public|external)([^\\{]*)\\{")
+        val hasAccessModifier = Regex("\\b(onlyOwner|onlyAdmin|onlyFounder|onlyRole|onlyGovernance|onlyVaultAdmin)\\b")
+        privilegedFnRegex.findAll(clean).forEach { match ->
+            val fnName = match.groupValues[1]
+            val qualifiers = match.groupValues[3]
+            val bodyStart = match.range.last + 1
+            val bodyPreview = clean.substring(bodyStart, minOf(clean.length, bodyStart + 180))
+            val guarded = hasAccessModifier.containsMatchIn(qualifiers) ||
+                bodyPreview.contains("msg.sender ==") ||
+                bodyPreview.contains("msg.sender !=") ||
+                bodyPreview.contains("hasRole[")
+            if (!guarded) {
+                findings.add(
+                    SoliditySecurityFinding(
+                        SecurityFindingSeverity.HIGH,
+                        "SOL-011",
+                        "Privileged function '$fnName()' lacks an explicit access-control modifier (onlyOwner/onlyAdmin/onlyRole) or msg.sender check."
+                    )
+                )
+            }
+        }
+        // SOL-012: Upgradeable proxy initialize() without initializer modifier
+        val initFnRegex = Regex("function\\s+initialize\\s*\\([^)]*\\)\\s*(public|external)([^\\{]*)\\{")
+        initFnRegex.findAll(clean).forEach { match ->
+            val qualifiers = match.groupValues[2]
+            if (!qualifiers.contains("initializer") && !qualifiers.contains("reinitializer")) {
+                findings.add(
+                    SoliditySecurityFinding(
+                        SecurityFindingSeverity.HIGH,
+                        "SOL-012",
+                        "Upgradeable initialize() missing OpenZeppelin initializer/reinitializer guard — vulnerable to takeover."
+                    )
+                )
+            }
+        }
+        // SOL-013: block.timestamp advisory (informational; does not block deploy)
+        if (clean.contains("block.timestamp")) {
+            findings.add(SoliditySecurityFinding(SecurityFindingSeverity.INFO, "SOL-013", "Uses block.timestamp; safe for coarse day/timelock windows, avoid for sub-minute randomness."))
+        }
+        // SOL-014: ERC-20 approve() front-running advisory
+        if (Regex("function\\s+approve\\s*\\(\\s*address").containsMatchIn(clean)) {
+            findings.add(SoliditySecurityFinding(SecurityFindingSeverity.INFO, "SOL-014", "ERC-20 approve() exposed; advise callers against unlimited MAX_UINT256 allowances (consider Permit/increaseAllowance)."))
+        }
         val highCount = findings.count { it.severity == SecurityFindingSeverity.HIGH }
         val medCount = findings.count { it.severity == SecurityFindingSeverity.MEDIUM }
         return SoliditySecurityReport(
@@ -409,6 +467,22 @@ object SmartContractFactoryEngine {
             highCount = highCount,
             mediumCount = medCount,
             passedDeploymentGate = highCount == 0
+        )
+    }
+
+    /**
+     * Generates reproducible external static-analysis & testing CLI commands for the
+     * Smart Contract Security Lab (Slither, Foundry, OpenZeppelin). Static scans never
+     * replace a formal third-party audit before high-value mainnet deployment.
+     */
+    fun buildSecurityLabCliCommands(contractName: String): List<Pair<String, String>> {
+        val safeName = contractName.replace(Regex("[^A-Za-z0-9_]"), "").ifBlank { "AnikaIPLiquidatorConnector" }
+        return listOf(
+            "Foundry Compile & Unit Tests" to "forge test --root chain --match-contract ${safeName} -vvv --gas-report",
+            "Foundry Fuzz & Invariant Check" to "forge test --root chain --fuzz-runs 1000",
+            "Slither Static Analyzer" to "slither chain/ --config-file chain/slither.config.json --filter-paths \"test|lib\"",
+            "OpenZeppelin Storage & Upgrade Check" to "forge inspect --root chain $safeName storage-layout",
+            "BaseScan Source Verification (8453)" to "forge verify-contract --chain-id 8453 <DEPLOYED_0x_ADDRESS> $safeName --etherscan-api-key \$BASESCAN_API_KEY"
         )
     }
 

@@ -104,7 +104,14 @@ fun MasterCommandCenterTab(
         CommandCenterSectionTile(9, "9. Treasury", "$${statements.totalAssets.toPlainString()}", "${state.scheduledPayouts.size} scheduled", "0.05/0.10", "tab:6"),
         CommandCenterSectionTile(10, "10. AI Agents", "${state.aiAgents.size} agents", "${state.agentHandoffs.size} handoffs", "GATED", "tab:7"),
         CommandCenterSectionTile(11, "11. Dev Lab", "Gemini + IDE", "Live Studio", "READY", "route:$ROUTE_AI_STUDIO"),
-        CommandCenterSectionTile(12, "12. Security", state.activeRole.label, if (state.mfaVerified) "MFA ON" else "MFA OFF", "RBAC", "tab:7"),
+        CommandCenterSectionTile(
+            12,
+            "12. Security SOC",
+            if (state.socEmergencyPauseActive) "PAUSED" else "${state.socVulnerabilities.count { it.status.name != "RESOLVED" }} open",
+            "${state.socTestHistory.size} scans · ${if (state.mfaVerified) "MFA ON" else "MFA OFF"}",
+            if (state.socEmergencyPauseActive) "HALT" else "SOC",
+            "tab:9"
+        ),
         CommandCenterSectionTile(13, "13. Reports", "$confirmedTxCount tx ok", "$pendingTxCount pending", "LIVE", "tab:8"),
         CommandCenterSectionTile(14, "14. Audit History", "${state.museAuditTrail.size} chained", if (state.museAuditChainValid) "SHA-256 OK" else "TAMPERED", "IMMUTABLE", "tab:8")
     )

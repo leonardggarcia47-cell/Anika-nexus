@@ -1,0 +1,171 @@
+openapi: 3.1.0
+info:
+  title: ANIKA Nexus Security API Marketplace
+  version: 2.0.0
+  description: >
+    Authenticated, multi-tenant, metered security engineering API for third-party
+    Base Mainnet (Chain ID 8453) developers. Provides automated static checks only;
+    does not constitute a formal manual smart-contract audit or external penetration test.
+servers:
+  - url: https://security-api.anikanexus.example
+    description: Self-hosted TLS-terminating deployment placeholder (replace with your HTTPS endpoint)
+components:
+  securitySchemes:
+    TenantApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    AdminKey:
+      type: apiKey
+      in: header
+      name: X-Admin-Key
+      description: Configured via ANIKA_MARKETPLACE_ADMIN_KEY environment variable.
+paths:
+  /v1/health:
+    get:
+      summary: Minimal public liveness probe
+      responses:
+        '200':
+          description: Service is live
+  /v1/admin/tenants:
+    post:
+      summary: Onboard a new tenant and mint its initial scrypt-hashed API key (returned once)
+      security:
+        - AdminKey: []
+      responses:
+        '201':
+          description: Tenant created
+        '401':
+          description: Invalid or missing admin key
+        '503':
+          description: Admin key not configured in environment
+  /v1/admin/tenants/{tenant_id}/keys:
+    post:
+      summary: Issue an additional API key for an existing tenant
+      security:
+        - AdminKey: []
+      parameters:
+        - name: tenant_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Key minted (plaintext returned once)
+  /v1/admin/keys/{key_id}/revoke:
+    post:
+      summary: Revoke an issued API key immediately
+      security:
+        - AdminKey: []
+      parameters:
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Key revoked
+  /v1/assessments/smart-contract:
+    post:
+      summary: Automated Solidity security assessment ($0.25 / 25 cents per call)
+      security:
+        - TenantApiKey: []
+      responses:
+        '201':
+          description: Assessment completed
+        '401':
+          description: Missing, invalid, or revoked API key
+        '429':
+          description: Per-tenant sliding-window rate limit exceeded
+  /v1/assessments/nft-contract:
+    post:
+      summary: 7-dimension ERC-20/721/1155 token & NFT assessment ($0.35 / 35 cents per call)
+      security:
+        - TenantApiKey: []
+      responses:
+        '201':
+          description: Assessment completed
+        '429':
+          description: Rate limit exceeded
+  /v1/assessments/dependencies:
+    post:
+      summary: Dependency version-pinning & vulnerability risk check ($0.15 / 15 cents per call)
+      security:
+        - TenantApiKey: []
+      responses:
+        '201':
+          description: Assessment completed
+  /v1/assessments/api-security:
+    post:
+      summary: Automated HTTPS/TLS, CORS, auth & secret-exposure check ($0.30 / 30 cents per call)
+      security:
+        - TenantApiKey: []
+      responses:
+        '201':
+          description: Assessment completed
+        '400':
+          description: Invalid or blocked private/loopback/metadata target URL
+  /v1/assessments:
+    get:
+      summary: List assessment jobs strictly scoped to the authenticated tenant
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Tenant assessment history
+  /v1/assessments/{job_id}:
+    get:
+      summary: Fetch one tenant-owned assessment job (returns 404 for cross-tenant IDs)
+      security:
+        - TenantApiKey: []
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Assessment detail
+        '404':
+          description: Not found for this tenant
+  /v1/monitors:
+    post:
+      summary: Register a continuous monitoring target ($0.10 / 10 cents per registration)
+      security:
+        - TenantApiKey: []
+      responses:
+        '201':
+          description: Monitor registered
+    get:
+      summary: List continuous monitoring targets owned by the authenticated tenant
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Tenant monitors
+  /v1/usage:
+    get:
+      summary: Retrieve live SQLite usage counters and current rate-limit window remaining
+      security:
+        - TenantApiKey: []
+      responses:
+        '200':
+          description: Usage summary
+  /v1/billing/invoice:
+    get:
+      summary: Generate/refresh an unpaid billing statement for YYYY-MM (no fake payment capture)
+      security:
+        - TenantApiKey: []
+      parameters:
+        - name: period
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}$'
+      responses:
+        '200':
+          description: Billing statement in USD cents
