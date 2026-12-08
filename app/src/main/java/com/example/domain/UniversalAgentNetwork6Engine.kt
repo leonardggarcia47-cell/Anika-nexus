@@ -332,6 +332,25 @@ object UniversalAgentNetwork6Engine {
                 walletTier = AgentWalletAccessTier.NONE
             )
         )
+        registerAgentInternal(
+            DynamicAgentRegistration(
+                agentId = IfsConnectorEngine.AGENT_ID_NEXUS6,
+                agentName = "IFS Enterprise Connector Agent",
+                providerPlatform = "IFS Cloud (Provider-Independent · Awaiting IFS credentials)",
+                category = AgentPlatformCategory.BUSINESS_SPECIALIST,
+                connectorType = ConnectorProtocolType.MCP,
+                endpointUrl = null, // Awaiting IFS credentials
+                version = IfsConnectorEngine.CONNECTOR_VERSION,
+                capabilities = listOf(
+                    "ifs_odata_api",
+                    "ifs_mcp_adapter",
+                    "enterprise_asset_sync",
+                    "enterprise_workflow_orchestration",
+                    "erp_work_orders"
+                ),
+                walletTier = AgentWalletAccessTier.NONE_UNTIL_APPROVED
+            )
+        )
 
         // 5. Web3 and Blockchain Agents
         registerAgentInternal(
@@ -355,6 +374,25 @@ object UniversalAgentNetwork6Engine {
                 connectorType = ConnectorProtocolType.NATIVE_SDK,
                 capabilities = listOf("bytecode_verification", "contract_deployment", "abi_encoding"),
                 walletTier = AgentWalletAccessTier.EXPLICITLY_AUTHORIZED
+            )
+        )
+        registerAgentInternal(
+            DynamicAgentRegistration(
+                agentId = CoinbaseContractFactoryEngine.AGENT_ID_NEXUS6,
+                agentName = "Coinbase CDP Contract Factory Agent",
+                providerPlatform = "Coinbase CDP (Awaiting Coinbase CDP credentials)",
+                category = AgentPlatformCategory.WEB3_BLOCKCHAIN,
+                connectorType = ConnectorProtocolType.REST_API,
+                endpointUrl = null,
+                version = CoinbaseContractFactoryEngine.ENGINE_VERSION,
+                capabilities = listOf(
+                    "solidity_contract_generation",
+                    "erc4337_paymaster_sponsorship",
+                    "create2_deployment_pipeline",
+                    "contract_security_lab",
+                    "basescan_verification"
+                ),
+                walletTier = AgentWalletAccessTier.NONE_UNTIL_APPROVED
             )
         )
     }
@@ -500,9 +538,12 @@ object UniversalAgentNetwork6Engine {
         // Web3
         UniversalCatalogTool("TL-WEB3-01", "Base Mainnet Signer Gateway", "Web3", "EIP-6963 discovery, Coinbase wallet connection, and RPC telemetry", ToolOperationalStatus.OPERATIONAL, AgentWalletAccessTier.DEDICATED_WALLET),
         UniversalCatalogTool("TL-WEB3-02", "Smart Contract Security Gate", "Web3", "Solidity static analysis, reentrancy guards, and access-control verification", ToolOperationalStatus.OPERATIONAL),
+        UniversalCatalogTool("TL-WEB3-03", "Coinbase CDP Contract Factory", "Web3", "ERC-4337 Paymaster gas-sponsored contract deployer for Base 8453 & Sepolia 84532 (Awaiting CDP credentials; sandbox ready)", ToolOperationalStatus.AVAILABLE, AgentWalletAccessTier.NONE_UNTIL_APPROVED),
         // IP
         UniversalCatalogTool("TL-IP-01", "Universal IP Registry", "IP", "Register masters, compositions, patents, trademarks, and tokenized deeds", ToolOperationalStatus.OPERATIONAL),
         UniversalCatalogTool("TL-IP-02", "IP-Liquidator Appraisal Engine", "IP", "Appraise intellectual property separating owner-declared from independent appraisals", ToolOperationalStatus.OPERATIONAL),
+        // Enterprise ERP Connector (Provider-Independent)
+        UniversalCatalogTool("TL-ERP-01", "IFS Enterprise Connector (API & MCP)", "Infrastructure", "Provider-independent OData/REST & MCP adapter connected to Universal Asset Portfolio (Awaiting IFS credentials; dev sandbox ready)", ToolOperationalStatus.AVAILABLE, AgentWalletAccessTier.NONE_UNTIL_APPROVED),
         // Media
         UniversalCatalogTool("TL-MED-01", "Garcia Sounds Stem & Master QC", "Media", "High-resolution audio transcoding, frequency testing, and metadata tagging", ToolOperationalStatus.OPERATIONAL),
         // Commerce

@@ -1077,7 +1077,10 @@ fun AnikaApp(
                                 onRestoreRecoverySnapshot = mainnetViewModel::restoreLatestDisasterRecoverySnapshot,
                                 socActions = remember(mainnetViewModel) { mainnetViewModel.buildSocActions() },
                                 toolCenterActions = remember(mainnetViewModel) { mainnetViewModel.buildToolCenterActions() },
-                                portfolioActions = remember(mainnetViewModel) { mainnetViewModel.buildAssetPortfolioActions() }
+                                portfolioActions = remember(mainnetViewModel) { mainnetViewModel.buildAssetPortfolioActions() },
+                                ifsActions = remember(mainnetViewModel) { mainnetViewModel.buildIfsConnectorActions() },
+                                cdpFactoryActions = remember(mainnetViewModel) { mainnetViewModel.buildCoinbaseFactoryActions() },
+                                universalActions = remember(mainnetViewModel) { mainnetViewModel.buildUniversalPlatformActions() }
                             )
                         }
                         composable(ROUTE_WEB3_BROWSER_DRIVE) {

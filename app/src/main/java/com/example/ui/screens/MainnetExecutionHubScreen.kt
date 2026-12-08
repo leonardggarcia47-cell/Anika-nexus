@@ -91,8 +91,18 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.StatusTone
 import com.example.ui.components.TerminalCard
 import com.example.ui.AssetPortfolioUiActions
+import com.example.ui.CoinbaseFactoryUiActions
+import com.example.ui.IfsConnectorUiActions
+import com.example.ui.UniversalPlatformUiActions
+import com.example.ui.components.CoinbaseContractFactoryTab
+import com.example.ui.components.EducationAndMarineResearchTab
+import com.example.ui.components.IfsConnectorTab
+import com.example.ui.components.LiveIntegrationGatewayTab
+import com.example.ui.components.MotionPictureAndDocsTab
+import com.example.ui.components.UniversalAgentRuntimeTab
 import com.example.ui.components.UniversalAssetPortfolioTab
 import com.example.ui.components.UniversalLedgerAndTreasuryTab
+import com.example.ui.components.UniversalMonitoringAndReconcileTab
 import com.example.ui.components.UniversalToolCenterTab
 import com.example.ui.components.WalletActivationTab
 import com.example.ui.components.formatUsd
@@ -148,7 +158,10 @@ fun MainnetExecutionHubScreen(
     onRestoreRecoverySnapshot: () -> Unit = {},
     socActions: SocUiActions = SocUiActions(),
     toolCenterActions: ToolCenterUiActions = ToolCenterUiActions(),
-    portfolioActions: AssetPortfolioUiActions = AssetPortfolioUiActions()
+    portfolioActions: AssetPortfolioUiActions = AssetPortfolioUiActions(),
+    ifsActions: IfsConnectorUiActions = IfsConnectorUiActions(),
+    cdpFactoryActions: CoinbaseFactoryUiActions = CoinbaseFactoryUiActions(),
+    universalActions: UniversalPlatformUiActions = UniversalPlatformUiActions()
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(
@@ -163,11 +176,21 @@ fun MainnetExecutionHubScreen(
         "Meta Muse Agent",
         "Security SOC",
         "Tool Center",
-        "Asset Portfolio"
+        "Asset Portfolio",
+        "IFS Connector",
+        "Coinbase Factory",
+        "Agent Network",
+        "Live Gateway",
+        "Motion Picture",
+        "Docs & E-Sign",
+        "Education",
+        "Marine Research",
+        "Monitoring & Bus"
     )
 
     LaunchedEffect(assets.size, vaultPositions.size, trackedTransactions.size, walletAddress) {
         onRecomputeReport()
+        universalActions.onReconcileAllAssets()
     }
 
     Column(
@@ -326,6 +349,52 @@ fun MainnetExecutionHubScreen(
                 defaultOwnerWallet = walletAddress,
                 actions = portfolioActions,
                 onSaveReportToDrive = onSaveReportToDrive
+            )
+            12 -> IfsConnectorTab(
+                state = state,
+                actions = ifsActions,
+                onOpenPortfolioTab = { selectedTab = 11 },
+                onSaveReportToDrive = onSaveReportToDrive
+            )
+            13 -> CoinbaseContractFactoryTab(
+                state = state,
+                defaultWalletAddress = walletAddress,
+                actions = cdpFactoryActions,
+                onOpenPortfolioTab = { selectedTab = 11 },
+                onSaveReportToDrive = onSaveReportToDrive
+            )
+            14 -> UniversalAgentRuntimeTab(
+                state = state,
+                actions = universalActions
+            )
+            15 -> LiveIntegrationGatewayTab(
+                state = state,
+                actions = universalActions
+            )
+            16 -> MotionPictureAndDocsTab(
+                state = state,
+                initialMode = 0,
+                actions = universalActions
+            )
+            17 -> MotionPictureAndDocsTab(
+                state = state,
+                initialMode = 1,
+                actions = universalActions
+            )
+            18 -> EducationAndMarineResearchTab(
+                state = state,
+                initialFilter = "EDUCATION",
+                actions = universalActions
+            )
+            19 -> EducationAndMarineResearchTab(
+                state = state,
+                initialFilter = "MARINE",
+                actions = universalActions
+            )
+            20 -> UniversalMonitoringAndReconcileTab(
+                state = state,
+                actions = universalActions,
+                onRefreshMainnet = onInspectBaseMainnet
             )
         }
     }

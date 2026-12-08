@@ -162,6 +162,34 @@ object UniversalAgentNetworkEngine {
                 publicKey = "0x04coinbase_pubkey_8453",
                 capabilities = listOf("eip6963_discovery", "wallet_connection", "base_mainnet_signing"),
                 walletAddress = "0x2E85106E70B556bc88dd36131A2650b1bd81dF16"
+            ),
+            AgentNetworkMember(
+                agentId = IfsConnectorEngine.AGENT_ID_A2A,
+                agentName = "IFS Enterprise Connector",
+                role = "Provider-Independent ERP / Asset Adapter (API + MCP · Awaiting IFS credentials)",
+                publicKey = "0x04ifs_adapter_sandbox_8453",
+                capabilities = listOf(
+                    "ifs_odata_api",
+                    "ifs_mcp_adapter",
+                    "enterprise_asset_sync",
+                    "enterprise_workflow_orchestration",
+                    "erp_work_orders"
+                ),
+                status = "AWAITING_CREDENTIALS"
+            ),
+            AgentNetworkMember(
+                agentId = CoinbaseContractFactoryEngine.AGENT_ID_A2A,
+                agentName = "Coinbase CDP Contract Factory",
+                role = "ERC-4337 Gas-Sponsored Smart Contract Deployer (Awaiting Coinbase CDP credentials)",
+                publicKey = "0x04cdp_factory_sandbox_8453",
+                capabilities = listOf(
+                    "solidity_contract_generation",
+                    "erc4337_paymaster_sponsorship",
+                    "create2_deployment_pipeline",
+                    "contract_security_lab",
+                    "basescan_verification"
+                ),
+                status = "AWAITING_CREDENTIALS"
             )
         )
         defaultAgents.forEach { agentRegistry[it.agentId] = it }

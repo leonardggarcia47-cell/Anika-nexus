@@ -79,4 +79,14 @@
     <string name="revenue_engine_cd">Open ANIKA Revenue Generation Engine and AI Business Automation</string>
     <string name="asset_portfolio_title">UNIVERSAL ASSET PORTFOLIO</string>
     <string name="asset_portfolio_subtitle">ANIKA Ocean Asset Forge · 1 Physical Asset → 1 Digital Identity → 1 ERC-721 NFT (Base 8453)</string>
+    <string name="ifs_connector_title">IFS ENTERPRISE CONNECTOR</string>
+    <string name="ifs_connector_subtitle">Provider-Independent OData/REST &amp; MCP Adapter · Live: Awaiting IFS credentials</string>
+    <string name="cdp_factory_title">COINBASE CONTRACT FACTORY</string>
+    <string name="cdp_factory_subtitle">ERC-4337 Paymaster Gas-Sponsored Deployer · Base 8453 &amp; Sepolia 84532</string>
+    <string name="universal_agent_network_title">UNIVERSAL AGENT NETWORK</string>
+    <string name="live_integration_center_title">LIVE INTEGRATION CENTER</string>
+    <string name="motion_picture_title">MOTION PICTURE DEVELOPMENT</string>
+    <string name="docs_esign_title">DOCUMENTS &amp; E-SIGNATURES</string>
+    <string name="education_marine_title">EDUCATION &amp; MARINE RESEARCH</string>
+    <string name="universal_monitoring_title">UNIVERSAL MONITORING</string>
 </resources>

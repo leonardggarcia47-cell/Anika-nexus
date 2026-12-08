@@ -817,6 +817,116 @@ object UniversalDevToolCenterEngine {
             privileged = true,
             requiresFounderMfa = true,
             sampleArgsJson = """{"serial_number":"OAF-PRL-001","new_owner_name":"Authorized Transferee","new_owner_wallet":"0x2E85106E70B556bc88dd36131A2650b1bd81dF16","legal_agreement_ref":"TRANSFER-AGR-001","legal_acknowledged":true,"owner_authorized":true}"""
+        ),
+        RegisteredAiTool(
+            name = "ifs_probe_connector_status",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Inspect provider-independent IFS adapter status, Universal Agent Network registration, and connectivity mode (Awaiting IFS credentials).",
+            category = "IFS Enterprise Connector",
+            minRole = NexusRole.READ_ONLY_VIEWER,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{}"""
+        ),
+        RegisteredAiTool(
+            name = "ifs_test_simulated_endpoint",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Run a clearly labeled simulated IFS OData/REST development test endpoint without live credentials.",
+            category = "IFS Enterprise Connector",
+            minRole = NexusRole.AI_AGENT_AUDITOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"endpoint_id":"health_ping"}"""
+        ),
+        RegisteredAiTool(
+            name = "ifs_mcp_call_sandbox",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Dispatch a JSON-RPC 2.0 MCP call (ping, tools/list, tools/call, resources/read) against the simulated IFS MCP adapter.",
+            category = "IFS Enterprise Connector",
+            minRole = NexusRole.IP_CUSTODIAN,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"method":"tools/list"}"""
+        ),
+        RegisteredAiTool(
+            name = "ifs_map_portfolio_asset",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Map a 1:1:1 Universal Asset Portfolio specimen to a canonical provider-independent IFS Equipment Object payload.",
+            category = "IFS Enterprise Connector",
+            minRole = NexusRole.IP_CUSTODIAN,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"title":"Giant-Clam Pearl Specimen","serial_number":"OAF-PRL-001","owner_name":"Garcia Holdings LLC"}"""
+        ),
+        RegisteredAiTool(
+            name = "ifs_activate_live_connection",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Privileged live IFS credential activation gate requiring Founder Admin + MFA approval and authorized tenant credentials.",
+            category = "IFS Enterprise Connector",
+            minRole = NexusRole.FOUNDER_ADMIN,
+            privileged = true,
+            requiresFounderMfa = true,
+            sampleArgsJson = """{"tenant_base_url":"https://tenant.ifs.cloud","auth_scheme":"OAUTH2_CLIENT_CREDENTIALS"}"""
+        ),
+        RegisteredAiTool(
+            name = "cdp_generate_solidity_contract",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Generate audited OpenZeppelin-pattern Solidity ^0.8.23 contract source for ERC-20, ERC-721, ERC-1155, Royalty, Vault, Treasury, or 1:1:1 Asset Registry.",
+            category = "Coinbase Contract Factory",
+            minRole = NexusRole.IP_CUSTODIAN,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"kind":"ERC721_NFT","contract_name":"AnikaOceanPearlDeed","symbol":"OAFPRL","royalty_bps":500}"""
+        ),
+        RegisteredAiTool(
+            name = "cdp_run_contract_security_lab",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Run compilation syntax checks, 7 automated unit-test rules, static analysis, ABI preview, and deterministic CREATE2 address prediction.",
+            category = "Coinbase Contract Factory",
+            minRole = NexusRole.AI_AGENT_AUDITOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"kind":"ERC20_TOKEN","contract_name":"AnikaShare","symbol":"ANK"}"""
+        ),
+        RegisteredAiTool(
+            name = "cdp_check_gas_sponsorship",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Evaluate ERC-4337 Paymaster eligibility distinguishing $0 user gas from actual sponsor network fee and remaining credits.",
+            category = "Coinbase Contract Factory",
+            minRole = NexusRole.READ_ONLY_VIEWER,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"kind":"ERC721_NFT","gas_price_gwei":0.05}"""
+        ),
+        RegisteredAiTool(
+            name = "cdp_simulate_bundler_rpc",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Run a clearly labeled simulated Coinbase CDP Bundler/Paymaster JSON-RPC call (pm_getPaymasterStubData, eth_estimateUserOperationGas, cdp_createSmartWallet).",
+            category = "Coinbase Contract Factory",
+            minRole = NexusRole.AI_AGENT_AUDITOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"rpc_method":"pm_getPaymasterStubData","network":"BASE_SEPOLIA"}"""
+        ),
+        RegisteredAiTool(
+            name = "cdp_stage_sponsored_deployment",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Privileged 12-step sponsored deployment request. AI agents CANNOT self-approve or autonomously deploy; requires Founder Admin + MFA.",
+            category = "Coinbase Contract Factory",
+            minRole = NexusRole.TREASURY_OPERATOR,
+            privileged = true,
+            requiresFounderMfa = true,
+            sampleArgsJson = """{"contract_name":"AnikaOceanPearlDeed","kind":"ASSET_PROVENANCE_REGISTRY","network":"BASE_SEPOLIA"}"""
+        ),
+        RegisteredAiTool(
+            name = "cdp_activate_live_paymaster",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Privileged live Coinbase CDP Bundler & Paymaster credential activation requiring Founder Admin + MFA approval.",
+            category = "Coinbase Contract Factory",
+            minRole = NexusRole.FOUNDER_ADMIN,
+            privileged = true,
+            requiresFounderMfa = true,
+            sampleArgsJson = """{"project_id":"cdp-project-pending","network":"BASE_MAINNET"}"""
         )
     )
 
@@ -1491,6 +1601,95 @@ object UniversalDevToolCenterEngine {
                 val newOwner = parsedArgs["new_owner_name"]?.toString().orEmpty()
                 val agreement = parsedArgs["legal_agreement_ref"]?.toString().orEmpty()
                 "Legal ownership transfer prepared for serial=$serial -> $newOwner under agreement '$agreement' (legal effect governed by executed ownership agreement & applicable law)."
+            }
+            "ifs_probe_connector_status" -> {
+                val a2a = UniversalAgentNetworkEngine.getAgent(IfsConnectorEngine.AGENT_ID_A2A)
+                val n6 = UniversalAgentNetwork6Engine.getAllAgents().firstOrNull { it.agentId == IfsConnectorEngine.AGENT_ID_NEXUS6 }
+                "IFS Connector v${IfsConnectorEngine.CONNECTOR_VERSION}: live='${IfsConnectorEngine.LIVE_STATUS_AWAITING}', sandbox=READY (${IfsConnectorEngine.SIMULATED_ENDPOINTS.size} test endpoints), A2A=${a2a?.status ?: "MISSING"}, Nexus6=${n6?.connectorType?.name ?: "MISSING"}."
+            }
+            "ifs_test_simulated_endpoint" -> {
+                val epId = parsedArgs["endpoint_id"]?.toString().orEmpty().ifBlank { "health_ping" }
+                val adapter = IfsConnectorEngine.createSandboxAdapter()
+                val resp = when (epId) {
+                    "equipment_list" -> adapter.listEquipmentObjects(emptyList(), nowMillis)
+                    "work_order_create" -> adapter.createWorkOrder("SANDBOX-OBJ", "Inspection work order dry-run", "NORMAL", nowMillis)
+                    "custody_transfer" -> adapter.stageCustodyTransfer(null, "Pending Authorized Transferee", "DRY-RUN-AGR", nowMillis)
+                    else -> adapter.probeHealth(nowMillis)
+                }
+                "[SIMULATED DEV SANDBOX] ${resp.method} ${resp.path} -> HTTP ${resp.httpStatus} (${resp.latencyMs}ms) · sha256=${resp.responseSha256.take(12)}… · live='${resp.liveConnectivityStatus}'"
+            }
+            "ifs_mcp_call_sandbox" -> {
+                val method = parsedArgs["method"]?.toString().orEmpty().ifBlank { "tools/list" }
+                val toolParam = parsedArgs["name"]?.toString().orEmpty()
+                val params = if (toolParam.isNotBlank()) mapOf("name" to toolParam) else emptyMap()
+                val env = IfsConnectorEngine.createSandboxAdapter().dispatchMcp(method, params, nowMillis)
+                if (env.errorMessage != null) {
+                    "[SIMULATED MCP] ${env.method} error: ${env.errorMessage}"
+                } else {
+                    "[SIMULATED MCP] ${env.method} (${env.id}) ok · bytes=${env.resultJson.length} · live='${env.liveConnectivityStatus}'"
+                }
+            }
+            "ifs_map_portfolio_asset" -> {
+                val title = parsedArgs["title"]?.toString().orEmpty().ifBlank { "Giant-Clam Pearl Specimen" }
+                val serial = parsedArgs["serial_number"]?.toString().orEmpty().ifBlank { "OAF-PRL-001" }
+                val owner = parsedArgs["owner_name"]?.toString().orEmpty().ifBlank { "Garcia Holdings LLC" }
+                val asset = PhysicalAssetForgeEngine.registerAsset(
+                    existingAssets = emptyList(),
+                    title = title,
+                    description = "",
+                    assetClass = PortfolioAssetClass.GIANT_CLAM_PEARL,
+                    serialNumber = serial,
+                    ownerName = owner,
+                    ownerWallet = AnikaConstants.FOUNDER_WALLET_ADDRESS,
+                    nowMillis = nowMillis
+                ).getOrThrow()
+                val mapped = IfsConnectorEngine.mapPortfolioAssetToIfs(asset, simulated = true, nowMillis = nowMillis)
+                "[SIMULATED MAPPING] ${mapped.digitalIdentityId} <-> ${mapped.ifsObjectId} · payloadSha256=${mapped.payloadSha256.take(12)}… · live='${IfsConnectorEngine.LIVE_STATUS_AWAITING}'"
+            }
+            "ifs_activate_live_connection" -> {
+                val url = parsedArgs["tenant_base_url"]?.toString().orEmpty()
+                "Live IFS activation request recorded for '$url'. Status remains '${IfsConnectorEngine.LIVE_STATUS_AWAITING}' until valid OAuth2 credentials and authorized subscription handshake are completed."
+            }
+            "cdp_generate_solidity_contract" -> {
+                val kind = runCatching { CdpContractKind.valueOf(parsedArgs["kind"]?.toString().orEmpty().ifBlank { "ERC721_NFT" }) }
+                    .getOrDefault(CdpContractKind.ERC721_NFT)
+                val name = parsedArgs["contract_name"]?.toString().orEmpty().ifBlank { "AnikaContract" }
+                val sym = parsedArgs["symbol"]?.toString().orEmpty().ifBlank { "ANIKA" }
+                val bps = (parsedArgs["royalty_bps"] as? Number)?.toInt() ?: 500
+                val src = CoinbaseContractFactoryEngine.generateSoliditySource(kind, name, sym, royaltyBps = bps)
+                "Generated ${kind.standard} Solidity '$name' ($sym, $bps bps): ${src.length} chars, sha256=${CoinbaseContractFactoryEngine.sha256Hex(src).take(12)}…."
+            }
+            "cdp_run_contract_security_lab" -> {
+                val kind = runCatching { CdpContractKind.valueOf(parsedArgs["kind"]?.toString().orEmpty().ifBlank { "ERC20_TOKEN" }) }
+                    .getOrDefault(CdpContractKind.ERC20_TOKEN)
+                val name = parsedArgs["contract_name"]?.toString().orEmpty().ifBlank { "AnikaContract" }
+                val sym = parsedArgs["symbol"]?.toString().orEmpty().ifBlank { "ANIKA" }
+                val src = parsedArgs["source_code"]?.toString()?.takeIf { it.isNotBlank() }
+                    ?: CoinbaseContractFactoryEngine.generateSoliditySource(kind, name, sym)
+                val res = CoinbaseContractFactoryEngine.runSecurityLabSuite(name, kind, src)
+                "Security Lab ($name): passed=${res.passedAllGates}, high=${res.securityReport.highCount}, tests=${res.unitTests.count { it.passed }}/${res.unitTests.size}, CREATE2=${res.predictedCreate2Address}."
+            }
+            "cdp_check_gas_sponsorship" -> {
+                val kind = runCatching { CdpContractKind.valueOf(parsedArgs["kind"]?.toString().orEmpty().ifBlank { "ERC721_NFT" }) }
+                    .getOrDefault(CdpContractKind.ERC721_NFT)
+                val gwei = (parsedArgs["gas_price_gwei"] as? Number)?.toDouble() ?: 0.05
+                val ev = CoinbaseContractFactoryEngine.evaluateGasSponsorship(CdpPaymasterConfig(), kind, true, gwei)
+                "Gas Sponsorship (${kind.label}): mode=${ev.mode.name}, userGas=$${ev.userGasExpenseUsd}, sponsorGas=$${ev.sponsorGasExpenseUsd}, remaining=$${ev.remainingCreditsAfterUsd}."
+            }
+            "cdp_simulate_bundler_rpc" -> {
+                val rpc = parsedArgs["rpc_method"]?.toString().orEmpty().ifBlank { "pm_getPaymasterStubData" }
+                val net = runCatching { CdpTargetNetwork.valueOf(parsedArgs["network"]?.toString().orEmpty().ifBlank { "BASE_SEPOLIA" }) }
+                    .getOrDefault(CdpTargetNetwork.BASE_SEPOLIA)
+                val sim = CoinbaseContractFactoryEngine.simulateCdpRpc(rpc, net, CdpPaymasterConfig(), nowMillis = nowMillis)
+                "[SIMULATED CDP RPC] $rpc (${net.shortLabel}): id=${sim.callId}, sha256=${sim.responseSha256.take(12)}…"
+            }
+            "cdp_stage_sponsored_deployment" -> {
+                val name = parsedArgs["contract_name"]?.toString().orEmpty().ifBlank { "AnikaContract" }
+                "Deployment request queued for '$name'. Live broadcast requires Founder Admin + MFA + wallet signature and authorized CDP credentials."
+            }
+            "cdp_activate_live_paymaster" -> {
+                val pid = parsedArgs["project_id"]?.toString().orEmpty()
+                "Live Coinbase CDP Paymaster activation logged for project '$pid'. Status remains '${CoinbaseContractFactoryEngine.LIVE_STATUS_AWAITING}' until HTTPS URLs and sealed API key are confirmed."
             }
             else -> "Executed $toolName."
         }

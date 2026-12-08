@@ -125,9 +125,54 @@ import com.example.domain.UniversalPortfolioAsset
 import com.example.domain.VersionDiffResult
 import com.example.domain.WorkshopLanguage
 import com.example.util.NexusAssetPortfolioSnapshot
+import com.example.domain.IfsAssetSyncMapping
+import com.example.domain.IfsAuthConfig
+import com.example.domain.IfsAuthScheme
+import com.example.domain.IfsConnectorEngine
+import com.example.domain.IfsEndpointResponse
+import com.example.domain.IfsWorkflowRun
+import com.example.domain.IfsWorkflowTemplate
 import com.example.util.NexusAssetPortfolioStore
+import com.example.util.NexusCoinbaseFactorySnapshot
+import com.example.util.NexusCoinbaseFactoryStore
+import com.example.util.NexusIfsConnectorSnapshot
+import com.example.util.NexusIfsConnectorStore
+import com.example.domain.CdpAuditEntry
+import com.example.domain.CdpContractKind
+import com.example.domain.CdpDeploymentRecord
+import com.example.domain.CdpPaymasterConfig
+import com.example.domain.CdpRpcSimulationResponse
+import com.example.domain.CdpTargetNetwork
+import com.example.domain.CoinbaseContractFactoryEngine
+import com.example.domain.ContractSecurityLabResult
+import com.example.domain.GasExecutionMode
 import com.example.network.AiToolkitBackendClient
+import com.example.network.CoinbaseCdpClient
 import com.example.network.RemoteToolkitContractSummary
+import com.example.network.UniversalGatewayHttpClient
+import com.example.domain.AgentCollaborationTask
+import com.example.domain.AgentMessageEnvelope
+import com.example.domain.DelegationTaskStatus
+import com.example.domain.DocumentSignatureEnvelope
+import com.example.domain.GatewayConnectionStatus
+import com.example.domain.GatewayProviderState
+import com.example.domain.KnowledgeVerificationTier
+import com.example.domain.MarineResearchRecord
+import com.example.domain.MemoryScope
+import com.example.domain.MotionPictureProject
+import com.example.domain.NexusEventType
+import com.example.domain.NexusPlatformEvent
+import com.example.domain.ReconciledUniversalAsset
+import com.example.domain.ReconciliationSummary
+import com.example.domain.ResearchDomainCategory
+import com.example.domain.UniversalAssetReconciliationEngine
+import com.example.domain.UniversalAssetSource
+import com.example.domain.UniversalDomainWorkspacesEngine
+import com.example.domain.UniversalIntegrationGatewayEngine
+import com.example.domain.UniversalMemoryRecord
+import com.example.domain.UniversalPlatformFoundationEngine
+import com.example.util.NexusUniversalPlatformSnapshot
+import com.example.util.NexusUniversalPlatformStore
 import com.example.ui.screens.GeminiFailoverHelper
 import com.example.util.NexusToolCenterSnapshot
 import com.example.util.NexusToolCenterStore
@@ -265,6 +310,55 @@ data class AssetPortfolioUiActions(
     val onClearMessages: () -> Unit = {}
 )
 
+data class IfsConnectorUiActions(
+    val onTestSimulatedEndpoint: (String) -> Unit = {},
+    val onRunAllSimulatedTests: () -> Unit = {},
+    val onDispatchMcpSandbox: (String, Map<String, String>) -> Unit = { _, _ -> },
+    val onSyncPortfolioAsset: (String) -> Unit = {},
+    val onSyncAllPortfolioAssets: () -> Unit = {},
+    val onRunWorkflow: (IfsWorkflowTemplate, String?) -> Unit = { _, _ -> },
+    val onSaveAuthConfig: (String, String, String, String, String, String, IfsAuthScheme, String) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    val onClearClientSecret: () -> Unit = {},
+    val onCheckLiveActivationGate: () -> Unit = {},
+    val onClearMessages: () -> Unit = {}
+)
+
+data class CoinbaseFactoryUiActions(
+    val onRunSecurityLab: (String, CdpContractKind, String, Int) -> Unit = { _, _, _, _ -> },
+    val onStageTwelveStepDeployment: (String, String, CdpContractKind, CdpTargetNetwork, String, String, Int, Double, Boolean, String, String?, Boolean) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    val onConfirmReceipt: (String, String, String) -> Unit = { _, _, _ -> },
+    val onVerifyBaseScan: (String, String) -> Unit = { _, _ -> },
+    val onQueueUpgradeTimelock: (String, Long) -> Unit = { _, _ -> },
+    val onRollbackDeployment: (String, String) -> Unit = { _, _ -> },
+    val onSimulateCdpRpc: (String, CdpTargetNetwork) -> Unit = { _, _ -> },
+    val onSavePaymasterConfig: (String, String, String, Double, Double, Boolean, String, String) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    val onClearCdpApiKey: () -> Unit = {},
+    val onToggleEmergencyPause: (Boolean) -> Unit = {},
+    val onProbeLiveCdpBundler: () -> Unit = {},
+    val onAskAiAssistant: (String) -> Unit = {},
+    val onClearMessages: () -> Unit = {}
+)
+
+data class UniversalPlatformUiActions(
+    val onReconcileAllAssets: () -> Unit = {},
+    val onImportGoogleSheetCsv: (UniversalAssetSource, String, String) -> Unit = { _, _, _ -> },
+    val onPublishManualEvent: (NexusEventType, String, String, String?) -> Unit = { _, _, _, _ -> },
+    val onDelegateTask: (String, String, String, String, String?, String?, Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    val onAdvanceTask: (String, DelegationTaskStatus, String) -> Unit = { _, _, _ -> },
+    val onSendAgentMessage: (String, String, String, String, String, String?) -> Unit = { _, _, _, _, _, _ -> },
+    val onRecordMemory: (MemoryScope, KnowledgeVerificationTier, String, String, String, String, String?) -> Unit = { _, _, _, _, _, _, _ -> },
+    val onConfigureProvider: (String, String, String, Int, String) -> Unit = { _, _, _, _, _ -> },
+    val onClearProviderCredential: (String) -> Unit = {},
+    val onProbeProvider: (String) -> Unit = {},
+    val onCreateMotionPictureProject: (String, String, String, String?, Int) -> Unit = { _, _, _, _, _ -> },
+    val onAdvanceMotionPictureStage: (String) -> Unit = {},
+    val onCreateDocumentEnvelope: (String, String, String, String, String, String?) -> Unit = { _, _, _, _, _, _ -> },
+    val onSignEnvelopeInternal: (String, String) -> Unit = { _, _ -> },
+    val onMarkEmailDispatched: (String) -> Unit = {},
+    val onCreateResearchRecord: (ResearchDomainCategory, String, String, String, KnowledgeVerificationTier, String?, Double?, String) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    val onClearMessages: () -> Unit = {}
+)
+
 data class MainnetExecutionUiState(
     val activeWalletAddress: String = AnikaConstants.FOUNDER_WALLET_ADDRESS,
     val hasLocalKeystoreSigner: Boolean = false,
@@ -387,7 +481,42 @@ data class MainnetExecutionUiState(
     val portfolioAssets: List<UniversalPortfolioAsset> = emptyList(),
     val portfolioStatusMessage: String? = null,
     val portfolioErrorMessage: String? = null,
-    val portfolioLoadedFromKeystore: Boolean = false
+    val portfolioLoadedFromKeystore: Boolean = false,
+    // Provider-Independent IFS Enterprise Connector (API + MCP · Awaiting IFS credentials)
+    val ifsAuthConfig: IfsAuthConfig = IfsAuthConfig(),
+    val ifsAssetMappings: List<IfsAssetSyncMapping> = emptyList(),
+    val ifsWorkflowRuns: List<IfsWorkflowRun> = emptyList(),
+    val ifsEndpointLogs: List<IfsEndpointResponse> = emptyList(),
+    val ifsStatusMessage: String? = null,
+    val ifsErrorMessage: String? = null,
+    val ifsLoadedFromKeystore: Boolean = false,
+    // Coinbase Smart Contract Factory (ERC-4337 Paymaster Gas-Sponsored Deployer)
+    val cdpFactoryConfig: CdpPaymasterConfig = CdpPaymasterConfig(),
+    val cdpDeployments: List<CdpDeploymentRecord> = emptyList(),
+    val cdpAuditChain: List<CdpAuditEntry> = emptyList(),
+    val cdpRpcLogs: List<CdpRpcSimulationResponse> = emptyList(),
+    val cdpLastSecurityLab: ContractSecurityLabResult? = null,
+    val cdpStatusMessage: String? = null,
+    val cdpErrorMessage: String? = null,
+    val cdpAiBusy: Boolean = false,
+    val cdpAiResponse: String = "",
+    val cdpLoadedFromKeystore: Boolean = false,
+    // Unified ANIKA Nexus 5.0 Platform Core (Assets, 70 Agents, 13-Protocol Gateway, Event Bus, Creative/Docs/Marine)
+    val universalReconciledAssets: List<ReconciledUniversalAsset> = emptyList(),
+    val universalReconcileSummary: ReconciliationSummary? = null,
+    val universalImportedSheetAssets: List<ReconciledUniversalAsset> = emptyList(),
+    val universalEventBus: List<NexusPlatformEvent> = emptyList(),
+    val universalAgentTasks: List<AgentCollaborationTask> = emptyList(),
+    val universalAgentMessages: List<AgentMessageEnvelope> = emptyList(),
+    val universalMemories: List<UniversalMemoryRecord> = UniversalPlatformFoundationEngine.defaultVerifiedFoundationMemories(),
+    val universalGatewayProviders: List<GatewayProviderState> = UniversalIntegrationGatewayEngine.defaultProviders(),
+    val universalMotionPictures: List<MotionPictureProject> = UniversalDomainWorkspacesEngine.defaultMotionPictureProjects(),
+    val universalDocEnvelopes: List<DocumentSignatureEnvelope> = emptyList(),
+    val universalMarineResearch: List<MarineResearchRecord> = UniversalDomainWorkspacesEngine.defaultMarineResearchLibrary(),
+    val universalPlatformLoaded: Boolean = false,
+    val universalProbingProviderId: String? = null,
+    val universalStatusMessage: String? = null,
+    val universalErrorMessage: String? = null
 )
 
 class MainnetExecutionViewModel(application: Application) : AndroidViewModel(application) {
@@ -399,6 +528,9 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
     private val securityStore = NexusSecurityDatabaseStore(application)
     private val toolCenterStore = NexusToolCenterStore(application)
     private val portfolioStore = NexusAssetPortfolioStore(application)
+    private val ifsConnectorStore = NexusIfsConnectorStore(application)
+    private val cdpFactoryStore = NexusCoinbaseFactoryStore(application)
+    private val universalPlatformStore = NexusUniversalPlatformStore(application)
     private val localWallet = WalletManager(BaseNetworkEnvironment.BASE_MAINNET.primaryRpcUrl)
     private val bridgeRateLimiter = SlidingWindowRateLimiter(maxRequests = 30, windowMillis = 60_000L)
 
@@ -410,6 +542,7 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
         GeminiFailoverHelper.createTextModel(GeminiFailoverHelper.FALLBACK_MODEL, ThinkingLevel.MINIMAL)
     }
     private var aiStreamJob: Job? = null
+    private var cdpAiJob: Job? = null
 
     private var signedRawTxCache: String? = null // Held strictly in-memory for the active draft only
 
@@ -422,6 +555,9 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
         loadSecurityDatabaseState()
         loadToolCenterState()
         loadAssetPortfolioState()
+        loadIfsConnectorState()
+        loadCoinbaseFactoryState()
+        loadUniversalPlatformState()
         loadKeystoreSignerPresence()
         recordMuseAudit(
             action = "ENGINE_INIT",
@@ -4446,10 +4582,1459 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
         persistAssetPortfolioState()
     }
 
+    // ==================== PROVIDER-INDEPENDENT IFS ENTERPRISE CONNECTOR (API + MCP) ====================
+
+    fun buildIfsConnectorActions(): IfsConnectorUiActions = IfsConnectorUiActions(
+        onTestSimulatedEndpoint = ::runSimulatedIfsEndpoint,
+        onRunAllSimulatedTests = ::runAllSimulatedIfsEndpoints,
+        onDispatchMcpSandbox = ::dispatchIfsMcpSandboxCall,
+        onSyncPortfolioAsset = ::syncSinglePortfolioAssetToIfs,
+        onSyncAllPortfolioAssets = ::syncAllPortfolioAssetsToIfs,
+        onRunWorkflow = ::runIfsWorkflowInSandbox,
+        onSaveAuthConfig = ::saveIfsFutureAuthConfig,
+        onClearClientSecret = ::clearIfsClientSecret,
+        onCheckLiveActivationGate = ::checkIfsLiveActivationReadiness,
+        onClearMessages = { _state.update { it.copy(ifsStatusMessage = null, ifsErrorMessage = null) } }
+    )
+
+    private fun loadIfsConnectorState() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val hasSecret = ifsConnectorStore.hasClientSecret()
+            ifsConnectorStore.load().onSuccess { snap ->
+                _state.update { cur ->
+                    if (snap == null) {
+                        cur.copy(ifsAuthConfig = cur.ifsAuthConfig.copy(hasSealedClientSecret = hasSecret))
+                    } else {
+                        cur.copy(
+                            ifsAuthConfig = snap.authConfig.copy(hasSealedClientSecret = hasSecret),
+                            ifsAssetMappings = snap.assetMappings,
+                            ifsWorkflowRuns = snap.workflowRuns,
+                            ifsEndpointLogs = snap.endpointLogs,
+                            ifsLoadedFromKeystore = true
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                Log.w("MainnetExecVM", "IFS connector keystore load warning: ${err.message}")
+                _state.update { it.copy(ifsAuthConfig = it.ifsAuthConfig.copy(hasSealedClientSecret = hasSecret)) }
+            }
+        }
+    }
+
+    private fun persistIfsConnectorState() {
+        val snap = _state.value.let { s ->
+            NexusIfsConnectorSnapshot(
+                savedAtMillis = System.currentTimeMillis(),
+                authConfig = s.ifsAuthConfig,
+                assetMappings = s.ifsAssetMappings,
+                workflowRuns = s.ifsWorkflowRuns,
+                endpointLogs = s.ifsEndpointLogs
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            ifsConnectorStore.save(snap).onSuccess {
+                _state.update { it.copy(ifsLoadedFromKeystore = true) }
+            }.onFailure { err ->
+                _state.update { it.copy(ifsErrorMessage = "Failed to save IFS connector state: ${err.message}") }
+            }
+        }
+    }
+
+    fun runSimulatedIfsEndpoint(endpointId: String) {
+        val now = System.currentTimeMillis()
+        val cur = _state.value
+        val adapter = IfsConnectorEngine.createSandboxAdapter(cur.ifsAuthConfig)
+        val firstAsset = cur.portfolioAssets.firstOrNull()
+        val response = when (endpointId) {
+            "health_ping" -> adapter.probeHealth(now)
+            "equipment_list" -> adapter.listEquipmentObjects(cur.ifsAssetMappings, now)
+            "asset_sync" -> {
+                if (firstAsset != null) {
+                    val mapped = adapter.syncPortfolioAsset(firstAsset, now)
+                    val merged = listOf(mapped) + cur.ifsAssetMappings.filterNot { it.digitalIdentityId == mapped.digitalIdentityId }
+                    _state.update { it.copy(ifsAssetMappings = merged) }
+                    IfsEndpointResponse(
+                        callId = "IFS-SYNC-${mapped.payloadSha256.take(8).uppercase()}",
+                        endpointId = "asset_sync",
+                        method = "POST",
+                        path = "/main/ifsapplications/projection/v1/EquipmentObjectHandling.svc/SyncPortfolioAsset",
+                        protocol = "ODATA_REST",
+                        httpStatus = 200,
+                        simulated = true,
+                        banner = IfsConnectorEngine.SIMULATION_BANNER,
+                        liveConnectivityStatus = adapter.liveStatusLabel(),
+                        latencyMs = 17L,
+                        responseJson = mapped.payloadJson,
+                        responseSha256 = mapped.payloadSha256,
+                        timestampMillis = now
+                    )
+                } else {
+                    adapter.listEquipmentObjects(emptyList(), now).copy(
+                        endpointId = "asset_sync",
+                        method = "POST",
+                        path = "/main/ifsapplications/projection/v1/EquipmentObjectHandling.svc/SyncPortfolioAsset"
+                    )
+                }
+            }
+            "work_order_create" -> adapter.createWorkOrder(
+                assetRef = firstAsset?.let { "IFS-OBJ-${it.identitySpec.serialNumber}" } ?: "SANDBOX-DRY-RUN",
+                title = firstAsset?.let { "Gemological / custody inspection for ${it.title}" } ?: "Sandbox inspection work order",
+                priority = "NORMAL",
+                nowMillis = now
+            )
+            "custody_transfer" -> adapter.stageCustodyTransfer(
+                asset = firstAsset,
+                newCustodian = "Pending Authorized Transferee",
+                agreementRef = "AGREEMENT-REQUIRED-FOR-LIVE",
+                nowMillis = now
+            )
+            "mcp_tools_list" -> {
+                val env = adapter.dispatchMcp("tools/list", emptyMap(), now)
+                IfsEndpointResponse(
+                    callId = "IFS-MCP-${env.id.takeLast(6).uppercase()}",
+                    endpointId = "mcp_tools_list",
+                    method = "POST",
+                    path = "/mcp/v1/jsonrpc",
+                    protocol = "MCP_JSON_RPC",
+                    httpStatus = if (env.errorMessage == null) 200 else 400,
+                    simulated = true,
+                    banner = IfsConnectorEngine.SIMULATION_BANNER,
+                    liveConnectivityStatus = env.liveConnectivityStatus,
+                    latencyMs = 9L,
+                    responseJson = env.resultJson,
+                    responseSha256 = IfsConnectorEngine.sha256Hex(env.resultJson),
+                    timestampMillis = now
+                )
+            }
+            else -> adapter.probeHealth(now)
+        }
+        _state.update { s ->
+            s.copy(
+                ifsEndpointLogs = (listOf(response) + s.ifsEndpointLogs).take(30),
+                ifsStatusMessage = "[SIMULATED] ${response.method} ${response.endpointId} -> HTTP ${response.httpStatus} (live: ${response.liveConnectivityStatus}).",
+                ifsErrorMessage = null
+            )
+        }
+        persistIfsConnectorState()
+        recordMuseAudit("IFS_SANDBOX_ENDPOINT", "IMPLEMENTED", "Tested simulated IFS endpoint '${response.endpointId}' -> HTTP ${response.httpStatus}.")
+    }
+
+    fun runAllSimulatedIfsEndpoints() {
+        IfsConnectorEngine.SIMULATED_ENDPOINTS.forEach { ep ->
+            runSimulatedIfsEndpoint(ep.id)
+        }
+        _state.update {
+            it.copy(
+                ifsStatusMessage = "Completed all ${IfsConnectorEngine.SIMULATED_ENDPOINTS.size} simulated dev endpoint checks. Live status: ${it.ifsAuthConfig.liveStatusLabel()}.",
+                ifsErrorMessage = null
+            )
+        }
+    }
+
+    fun dispatchIfsMcpSandboxCall(method: String, params: Map<String, String>) {
+        val now = System.currentTimeMillis()
+        val adapter = IfsConnectorEngine.createSandboxAdapter(_state.value.ifsAuthConfig)
+        val env = adapter.dispatchMcp(method, params, now)
+        val body = env.errorMessage?.let { """{"error":"$it","simulated":true}""" } ?: env.resultJson
+        val log = IfsEndpointResponse(
+            callId = "IFS-MCP-${env.id.takeLast(6).uppercase()}",
+            endpointId = "mcp_${method.replace('/', '_')}",
+            method = "POST",
+            path = "/mcp/v1/jsonrpc",
+            protocol = "MCP_JSON_RPC",
+            httpStatus = if (env.errorMessage == null) 200 else 400,
+            simulated = true,
+            banner = IfsConnectorEngine.SIMULATION_BANNER,
+            liveConnectivityStatus = env.liveConnectivityStatus,
+            latencyMs = 8L,
+            responseJson = body,
+            responseSha256 = IfsConnectorEngine.sha256Hex(body),
+            timestampMillis = now
+        )
+        _state.update { s ->
+            s.copy(
+                ifsEndpointLogs = (listOf(log) + s.ifsEndpointLogs).take(30),
+                ifsStatusMessage = if (env.errorMessage == null) "[SIMULATED MCP] '$method' succeeded (${env.id})." else null,
+                ifsErrorMessage = env.errorMessage
+            )
+        }
+        persistIfsConnectorState()
+    }
+
+    fun syncSinglePortfolioAssetToIfs(digitalIdentityId: String) {
+        val asset = _state.value.portfolioAssets.firstOrNull { it.digitalIdentityId == digitalIdentityId } ?: return
+        val adapter = IfsConnectorEngine.createSandboxAdapter(_state.value.ifsAuthConfig)
+        val mapping = adapter.syncPortfolioAsset(asset)
+        _state.update { s ->
+            val updated = listOf(mapping) + s.ifsAssetMappings.filterNot { it.digitalIdentityId == digitalIdentityId }
+            s.copy(
+                ifsAssetMappings = updated,
+                ifsStatusMessage = "[SIMULATED] Mapped ${asset.digitalIdentityId} <-> ${mapping.ifsObjectId} (live: ${s.ifsAuthConfig.liveStatusLabel()}).",
+                ifsErrorMessage = null
+            )
+        }
+        persistIfsConnectorState()
+        recordMuseAudit("IFS_PORTFOLIO_SYNC", "IMPLEMENTED", "Mapped portfolio asset ${asset.digitalIdentityId} to ${mapping.ifsObjectId} (simulated sandbox).")
+    }
+
+    fun syncAllPortfolioAssetsToIfs() {
+        val assets = _state.value.portfolioAssets
+        if (assets.isEmpty()) return
+        val adapter = IfsConnectorEngine.createSandboxAdapter(_state.value.ifsAuthConfig)
+        val now = System.currentTimeMillis()
+        val mapped = assets.map { adapter.syncPortfolioAsset(it, now) }
+        _state.update { s ->
+            s.copy(
+                ifsAssetMappings = mapped,
+                ifsStatusMessage = "[SIMULATED] Batch-mapped ${mapped.size} portfolio asset(s) to canonical IFS objects (live: ${s.ifsAuthConfig.liveStatusLabel()}).",
+                ifsErrorMessage = null
+            )
+        }
+        persistIfsConnectorState()
+        recordMuseAudit("IFS_PORTFOLIO_BATCH_SYNC", "IMPLEMENTED", "Batch-mapped ${mapped.size} Universal Asset Portfolio assets to IFS schema (sandbox).")
+    }
+
+    fun runIfsWorkflowInSandbox(template: IfsWorkflowTemplate, digitalIdentityId: String?) {
+        val cur = _state.value
+        val target = digitalIdentityId?.let { id -> cur.portfolioAssets.firstOrNull { it.digitalIdentityId == id } }
+        val run = IfsConnectorEngine.executeWorkflowInSandbox(
+            template = template,
+            targetAsset = target,
+            config = cur.ifsAuthConfig,
+            actor = "Founder Admin"
+        )
+        _state.update { s ->
+            s.copy(
+                ifsWorkflowRuns = (listOf(run) + s.ifsWorkflowRuns).take(25),
+                ifsStatusMessage = "[SIMULATED] Workflow ${template.code} completed (${run.steps.size} steps, digest ${run.chainDigestSha256.take(12)}…).",
+                ifsErrorMessage = null
+            )
+        }
+        persistIfsConnectorState()
+        recordMuseAudit("IFS_WORKFLOW_RUN", "IMPLEMENTED", "Ran IFS workflow ${template.code} (${run.runId}) in dev sandbox for ${run.targetDigitalIdentityId}.")
+    }
+
+    fun saveIfsFutureAuthConfig(
+        providerDisplayName: String,
+        tenantBaseUrl: String,
+        tokenEndpointUrl: String,
+        clientId: String,
+        oauthScope: String,
+        environmentTag: String,
+        authScheme: IfsAuthScheme,
+        rawClientSecret: String
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (rawClientSecret.trim().isNotEmpty()) {
+                ifsConnectorStore.saveClientSecret(rawClientSecret).onFailure { err ->
+                    _state.update { it.copy(ifsErrorMessage = err.message ?: "Failed to seal client secret.") }
+                    return@launch
+                }
+            }
+            val hasSecret = ifsConnectorStore.hasClientSecret()
+            IfsConnectorEngine.validateAndBuildAuthConfig(
+                providerDisplayName = providerDisplayName,
+                tenantBaseUrl = tenantBaseUrl,
+                tokenEndpointUrl = tokenEndpointUrl,
+                clientId = clientId,
+                oauthScope = oauthScope,
+                environmentTag = environmentTag,
+                authScheme = authScheme,
+                hasSealedClientSecret = hasSecret
+            ).fold(
+                onSuccess = { cfg ->
+                    _state.update {
+                        it.copy(
+                            ifsAuthConfig = cfg,
+                            ifsStatusMessage = "IFS auth config saved (${cfg.liveStatusLabel()} · secret sealed=$hasSecret).",
+                            ifsErrorMessage = null
+                        )
+                    }
+                    persistIfsConnectorState()
+                    recordMuseAudit("IFS_AUTH_CONFIG_SAVED", "IMPLEMENTED", "Saved future IFS auth config (${cfg.authScheme.name}, status=${cfg.liveStatusLabel()}).")
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(ifsErrorMessage = err.message ?: "Invalid IFS auth configuration.") }
+                }
+            )
+        }
+    }
+
+    fun clearIfsClientSecret() {
+        viewModelScope.launch(Dispatchers.IO) {
+            ifsConnectorStore.clearClientSecret()
+            _state.update { s ->
+                s.copy(
+                    ifsAuthConfig = s.ifsAuthConfig.copy(hasSealedClientSecret = false),
+                    ifsStatusMessage = "Cleared sealed IFS client secret. Live status: ${IfsConnectorEngine.LIVE_STATUS_AWAITING}.",
+                    ifsErrorMessage = null
+                )
+            }
+            persistIfsConnectorState()
+        }
+    }
+
+    fun checkIfsLiveActivationReadiness() {
+        val cur = _state.value
+        IfsConnectorEngine.evaluateLiveActivationRequest(cur.ifsAuthConfig, cur.mfaVerified).fold(
+            onSuccess = { msg -> _state.update { it.copy(ifsStatusMessage = msg, ifsErrorMessage = null) } },
+            onFailure = { err -> _state.update { it.copy(ifsErrorMessage = err.message, ifsStatusMessage = null) } }
+        )
+    }
+
+    // ==================== COINBASE SMART CONTRACT FACTORY (ERC-4337 PAYMASTER) ====================
+
+    fun buildCoinbaseFactoryActions(): CoinbaseFactoryUiActions = CoinbaseFactoryUiActions(
+        onRunSecurityLab = ::runCdpSecurityLab,
+        onStageTwelveStepDeployment = ::stageCdpTwelveStepDeployment,
+        onConfirmReceipt = ::confirmCdpDeploymentReceipt,
+        onVerifyBaseScan = ::verifyCdpBaseScan,
+        onQueueUpgradeTimelock = ::queueCdpUpgradeTimelock,
+        onRollbackDeployment = ::rollbackCdpDeployment,
+        onSimulateCdpRpc = ::simulateCdpRpcCall,
+        onSavePaymasterConfig = ::saveCdpPaymasterConfig,
+        onClearCdpApiKey = ::clearCdpApiKey,
+        onToggleEmergencyPause = ::toggleCdpEmergencyPause,
+        onProbeLiveCdpBundler = ::probeLiveCdpBundler,
+        onAskAiAssistant = ::askCdpContractAiAssistant,
+        onClearMessages = { _state.update { it.copy(cdpStatusMessage = null, cdpErrorMessage = null) } }
+    )
+
+    private fun loadCoinbaseFactoryState() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val hasCdpKey = cdpFactoryStore.hasCdpApiKey()
+            val hasBaseScanKey = cdpFactoryStore.hasBaseScanApiKey()
+            cdpFactoryStore.load().onSuccess { snap ->
+                _state.update { cur ->
+                    if (snap == null) {
+                        cur.copy(
+                            cdpFactoryConfig = cur.cdpFactoryConfig.copy(
+                                hasSealedCdpApiKey = hasCdpKey,
+                                hasSealedBaseScanKey = hasBaseScanKey
+                            )
+                        )
+                    } else {
+                        cur.copy(
+                            cdpFactoryConfig = snap.config.copy(
+                                hasSealedCdpApiKey = hasCdpKey,
+                                hasSealedBaseScanKey = hasBaseScanKey
+                            ),
+                            cdpDeployments = snap.deployments,
+                            cdpAuditChain = snap.auditChain,
+                            cdpRpcLogs = snap.rpcLogs,
+                            cdpLoadedFromKeystore = true
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                Log.w("MainnetExecVM", "CDP factory keystore load warning: ${err.message}")
+                _state.update {
+                    it.copy(
+                        cdpFactoryConfig = it.cdpFactoryConfig.copy(
+                            hasSealedCdpApiKey = hasCdpKey,
+                            hasSealedBaseScanKey = hasBaseScanKey
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun persistCoinbaseFactoryState() {
+        val snap = _state.value.let { s ->
+            NexusCoinbaseFactorySnapshot(
+                savedAtMillis = System.currentTimeMillis(),
+                config = s.cdpFactoryConfig,
+                deployments = s.cdpDeployments,
+                auditChain = s.cdpAuditChain,
+                rpcLogs = s.cdpRpcLogs
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            cdpFactoryStore.save(snap).onSuccess {
+                _state.update { it.copy(cdpLoadedFromKeystore = true) }
+            }.onFailure { err ->
+                _state.update { it.copy(cdpErrorMessage = "Failed to save CDP factory state: ${err.message}") }
+            }
+        }
+    }
+
+    fun runCdpSecurityLab(
+        contractName: String,
+        kind: CdpContractKind,
+        sourceCode: String,
+        royaltyBps: Int
+    ) {
+        val now = System.currentTimeMillis()
+        val cur = _state.value
+        val result = CoinbaseContractFactoryEngine.runSecurityLabSuite(
+            contractName = contractName.trim().ifBlank { "AnikaContract" },
+            kind = kind,
+            sourceCode = sourceCode,
+            royaltyBps = royaltyBps,
+            create2Factory = cur.cdpFactoryConfig.create2FactoryAddress
+        )
+        val entry = CoinbaseContractFactoryEngine.appendAudit(
+            chain = cur.cdpAuditChain,
+            action = "SECURITY_LAB_SCAN",
+            actor = cur.activeRole.label,
+            detail = "${result.contractName} (${kind.standard}): passed=${result.passedAllGates}, HIGH=${result.securityReport.highCount}, tests=${result.unitTests.count { it.passed }}/${result.unitTests.size}",
+            simulated = true,
+            nowMillis = now
+        )
+        _state.update {
+            it.copy(
+                cdpLastSecurityLab = result,
+                cdpAuditChain = it.cdpAuditChain + entry,
+                cdpStatusMessage = if (result.passedAllGates) {
+                    "Security Lab PASSED for ${result.contractName} (${result.unitTests.size}/${result.unitTests.size} checks, 0 HIGH)."
+                } else null,
+                cdpErrorMessage = if (!result.passedAllGates) {
+                    "Security Lab BLOCKED ${result.contractName}: compiled=${result.compiledOk}, HIGH=${result.securityReport.highCount}, failedTests=${result.unitTests.count { !it.passed }}."
+                } else null
+            )
+        }
+        persistCoinbaseFactoryState()
+        recordMuseAudit(
+            "CDP_SECURITY_LAB",
+            if (result.passedAllGates) "IMPLEMENTED" else "BLOCKED",
+            "${result.contractName} (${kind.standard}) passed=${result.passedAllGates} HIGH=${result.securityReport.highCount}"
+        )
+    }
+
+    fun stageCdpTwelveStepDeployment(
+        contractName: String,
+        symbol: String,
+        kind: CdpContractKind,
+        network: CdpTargetNetwork,
+        sourceCode: String,
+        ownerWallet: String,
+        royaltyBps: Int,
+        gasPriceGwei: Double,
+        founderApproved: Boolean,
+        walletSignatureRef: String,
+        linkedDigitalIdentityId: String?,
+        runInSandbox: Boolean
+    ) {
+        val now = System.currentTimeMillis()
+        val cur = _state.value
+        val linkedAsset = linkedDigitalIdentityId?.takeIf { it.isNotBlank() }?.let { id ->
+            cur.portfolioAssets.firstOrNull { it.digitalIdentityId == id }
+        }
+        CoinbaseContractFactoryEngine.stageTwelveStepDeployment(
+            config = cur.cdpFactoryConfig,
+            contractName = contractName,
+            symbol = symbol,
+            kind = kind,
+            network = network,
+            sourceCode = sourceCode,
+            ownerWallet = ownerWallet,
+            royaltyBps = royaltyBps,
+            gasPriceGwei = gasPriceGwei,
+            founderApproved = founderApproved,
+            mfaVerified = cur.mfaVerified,
+            walletSignatureRef = walletSignatureRef,
+            callerIsAutonomousAi = false,
+            linkedAsset = linkedAsset,
+            runInSandbox = runInSandbox,
+            nowMillis = now
+        ).fold(
+            onSuccess = { (record, gasEval) ->
+                val updatedConfig = if (gasEval.mode == GasExecutionMode.SPONSORED_PAYMASTER) {
+                    cur.cdpFactoryConfig.copy(
+                        spentBySponsorUsd = cur.cdpFactoryConfig.spentBySponsorUsd + gasEval.sponsorGasExpenseUsd,
+                        updatedAtMillis = now
+                    )
+                } else {
+                    cur.cdpFactoryConfig
+                }
+                val entry = CoinbaseContractFactoryEngine.appendAudit(
+                    chain = cur.cdpAuditChain,
+                    action = if (record.simulated) "STAGE_DEPLOYMENT_SANDBOX" else "STAGE_DEPLOYMENT_LIVE",
+                    actor = cur.activeRole.label,
+                    detail = "${record.deploymentId} ${record.contractName} on ${network.shortLabel} · userGas=$${String.format(Locale.US, "%.2f", record.userGasExpenseUsd)} · sponsorGas=$${String.format(Locale.US, "%.2f", record.sponsorGasExpenseUsd)} · status=${record.status.name}",
+                    simulated = record.simulated,
+                    nowMillis = now
+                )
+                _state.update {
+                    it.copy(
+                        cdpFactoryConfig = updatedConfig,
+                        cdpDeployments = listOf(record) + it.cdpDeployments.take(49),
+                        cdpAuditChain = it.cdpAuditChain + entry,
+                        cdpStatusMessage = "${record.deploymentId} staged (${record.status.label}). ${gasEval.reason}",
+                        cdpErrorMessage = null
+                    )
+                }
+                persistCoinbaseFactoryState()
+                recordMuseAudit(
+                    "CDP_DEPLOY_STAGED",
+                    "PENDING",
+                    "${record.deploymentId} ${record.contractName} (${network.shortLabel}) mode=${gasEval.mode.name} status=${record.status.name}"
+                )
+            },
+            onFailure = { err ->
+                val entry = CoinbaseContractFactoryEngine.appendAudit(
+                    chain = cur.cdpAuditChain,
+                    action = "STAGE_DEPLOYMENT_BLOCKED",
+                    actor = cur.activeRole.label,
+                    detail = "$contractName on ${network.shortLabel}: ${err.message ?: "Rejected"}",
+                    simulated = runInSandbox,
+                    nowMillis = now
+                )
+                _state.update {
+                    it.copy(
+                        cdpAuditChain = it.cdpAuditChain + entry,
+                        cdpErrorMessage = err.message ?: "Deployment staging blocked.",
+                        cdpStatusMessage = null
+                    )
+                }
+                persistCoinbaseFactoryState()
+                recordMuseAudit("CDP_DEPLOY_BLOCKED", "BLOCKED", err.message ?: "Deployment staging blocked")
+            }
+        )
+    }
+
+    fun confirmCdpDeploymentReceipt(deploymentId: String, txHash: String, deployedAddress: String) {
+        val now = System.currentTimeMillis()
+        val cur = _state.value
+        val existing = cur.cdpDeployments.firstOrNull { it.deploymentId == deploymentId } ?: run {
+            _state.update { it.copy(cdpErrorMessage = "Deployment $deploymentId not found.") }
+            return
+        }
+        CoinbaseContractFactoryEngine.confirmOnChainDeploymentReceipt(existing, txHash, deployedAddress, now).fold(
+            onSuccess = { confirmed ->
+                val linkNote = confirmed.linkedDigitalIdentityId?.let { id ->
+                    " Linked 1:1:1 to $id (record only; legal title NOT auto-transferred)."
+                }.orEmpty()
+                val entry = CoinbaseContractFactoryEngine.appendAudit(
+                    chain = cur.cdpAuditChain,
+                    action = "DEPLOY_RECEIPT_CONFIRMED",
+                    actor = cur.activeRole.label,
+                    detail = "${confirmed.deploymentId} confirmed at ${confirmed.deployedAddress} tx=${confirmed.txHash}.$linkNote",
+                    simulated = false,
+                    nowMillis = now
+                )
+                _state.update { s ->
+                    s.copy(
+                        cdpDeployments = s.cdpDeployments.map { if (it.deploymentId == deploymentId) confirmed else it },
+                        cdpAuditChain = s.cdpAuditChain + entry,
+                        cdpStatusMessage = "Confirmed ${confirmed.contractName} at ${confirmed.deployedAddress} (${confirmed.network.shortLabel}).$linkNote",
+                        cdpErrorMessage = null
+                    )
+                }
+                persistCoinbaseFactoryState()
+                recordMuseAudit(
+                    "CDP_DEPLOY_CONFIRMED",
+                    "CONFIRMED",
+                    "${confirmed.deploymentId} addr=${confirmed.deployedAddress} tx=${confirmed.txHash}"
+                )
+            },
+            onFailure = { err ->
+                _state.update { it.copy(cdpErrorMessage = err.message ?: "Invalid deployment receipt.", cdpStatusMessage = null) }
+            }
+        )
+    }
+
+    fun verifyCdpBaseScan(deploymentId: String, verificationGuid: String) {
+        val now = System.currentTimeMillis()
+        val cur = _state.value
+        val existing = cur.cdpDeployments.firstOrNull { it.deploymentId == deploymentId } ?: run {
+            _state.update { it.copy(cdpErrorMessage = "Deployment $deploymentId not found.") }
+            return
+        }
+        CoinbaseContractFactoryEngine.recordBaseScanVerification(existing, verificationGuid, now).fold(
+            onSuccess = { verified ->
+                val entry = CoinbaseContractFactoryEngine.appendAudit(
+                    chain = cur.cdpAuditChain,
+                    action = "BASESCAN_VERIFIED",
+                    actor = cur.activeRole.label,
+                    detail = "${verified.deploymentId} verified on ${verified.network.shortLabel} (GUID: ${verified.baseScanGuid}).",
+                    simulated = false,
+                    nowMillis = now
+                )
+                _state.update { s ->
+                    s.copy(
+                        cdpDeployments = s.cdpDeployments.map { if (it.deploymentId == deploymentId) verified else it },
+                        cdpAuditChain = s.cdpAuditChain + entry,
+                        cdpStatusMessage = "Recorded BaseScan verification for ${verified.contractName} (GUID: ${verified.baseScanGuid}).",
+                        cdpErrorMessage = null
+                    )
+                }
+                persistCoinbaseFactoryState()
+                recordMuseAudit("CDP_BASESCAN_VERIFIED", "CONFIRMED", "${verified.deploymentId} GUID=${verified.baseScanGuid}")
+            },
+            onFailure = { err ->
+                _state.update { it.copy(cdpErrorMessage = err.message ?: "BaseScan verification rejected.", cdpStatusMessage = null) }
+            }
+        )
+    }
+
+    fun queueCdpUpgradeTimelock(deploymentId: String, delayHours: Long) {
+        val now = System.currentTimeMillis()
+        val cur = _state.value
+        val existing = cur.cdpDeployments.firstOrNull { it.deploymentId == deploymentId } ?: run {
+            _state.update { it.copy(cdpErrorMessage = "Deployment $deploymentId not found.") }
+            return
+        }
+        CoinbaseContractFactoryEngine.queueUpgradeTimelock(existing, delayHours, cur.mfaVerified, now).fold(
+            onSuccess = { queued ->
+                val enforcedHours = delayHours.coerceAtLeast(48L)
+                val entry = CoinbaseContractFactoryEngine.appendAudit(
+                    chain = cur.cdpAuditChain,
+                    action = "UPGRADE_TIMELOCK_QUEUED",
+                    actor = cur.activeRole.label,
+                    detail = "${queued.deploymentId} ${enforcedHours}h upgrade timelock armed (unlock=${queued.upgradeTimelockUnlockAtMillis}).",
+                    simulated = queued.simulated,
+                    nowMillis = now
+                )
+                _state.update { s ->
+                    s.copy(
+                        cdpDeployments = s.cdpDeployments.map { if (it.deploymentId == deploymentId) queued else it },
+                        cdpAuditChain = s.cdpAuditChain + entry,
+                        cdpStatusMessage = "Armed ${enforcedHours}h upgrade timelock on ${queued.deploymentId}.",
+                        cdpErrorMessage = null
+                    )
+                }
+                persistCoinbaseFactoryState()
+                recordMuseAudit("CDP_UPGRADE_TIMELOCK", "IMPLEMENTED", "${queued.deploymentId} queued ${enforcedHours}h timelock")
+            },
+            onFailure = { err ->
+                _state.update { it.copy(cdpErrorMessage = err.message ?: "Timelock rejected.", cdpStatusMessage = null) }
+            }
+        )
+    }
+
+    fun rollbackCdpDeployment(deploymentId: String, reason: String) {
+        val now = System.currentTimeMillis()
+        val cur = _state.value
+        val existing = cur.cdpDeployments.firstOrNull { it.deploymentId == deploymentId } ?: return
+        val rolled = CoinbaseContractFactoryEngine.rollbackDeployment(existing, reason, now)
+        val entry = CoinbaseContractFactoryEngine.appendAudit(
+            chain = cur.cdpAuditChain,
+            action = "DEPLOYMENT_ROLLED_BACK",
+            actor = cur.activeRole.label,
+            detail = "${rolled.deploymentId} marked ROLLED_BACK: ${reason.trim().ifBlank { "Operator rollback" }}",
+            simulated = rolled.simulated,
+            nowMillis = now
+        )
+        _state.update { s ->
+            s.copy(
+                cdpDeployments = s.cdpDeployments.map { if (it.deploymentId == deploymentId) rolled else it },
+                cdpAuditChain = s.cdpAuditChain + entry,
+                cdpStatusMessage = "Marked ${rolled.deploymentId} as Rolled Back / Superseded.",
+                cdpErrorMessage = null
+            )
+        }
+        persistCoinbaseFactoryState()
+        recordMuseAudit("CDP_DEPLOY_ROLLBACK", "IMPLEMENTED", "${rolled.deploymentId}: $reason")
+    }
+
+    fun simulateCdpRpcCall(rpcMethod: String, network: CdpTargetNetwork) {
+        val now = System.currentTimeMillis()
+        val cur = _state.value
+        val resp = CoinbaseContractFactoryEngine.simulateCdpRpc(
+            rpcMethod = rpcMethod,
+            network = network,
+            config = cur.cdpFactoryConfig,
+            nowMillis = now
+        )
+        val entry = CoinbaseContractFactoryEngine.appendAudit(
+            chain = cur.cdpAuditChain,
+            action = "SIMULATED_CDP_RPC",
+            actor = cur.activeRole.label,
+            detail = "[SIMULATED] ${resp.rpcMethod} on ${network.shortLabel} (${resp.callId})",
+            simulated = true,
+            nowMillis = now
+        )
+        _state.update {
+            it.copy(
+                cdpRpcLogs = listOf(resp) + it.cdpRpcLogs.take(29),
+                cdpAuditChain = it.cdpAuditChain + entry,
+                cdpStatusMessage = "[SIMULATED] ${resp.rpcMethod} on ${network.shortLabel} completed (${resp.callId}).",
+                cdpErrorMessage = null
+            )
+        }
+        persistCoinbaseFactoryState()
+    }
+
+    fun saveCdpPaymasterConfig(
+        projectId: String,
+        bundlerUrl: String,
+        paymasterUrl: String,
+        budgetUsd: Double,
+        perTxMaxUsd: Double,
+        autoFallback: Boolean,
+        rawCdpApiKey: String,
+        rawBaseScanKey: String
+    ) {
+        val cleanBundler = CoinbaseContractFactoryEngine.validateHttpsUrl(bundlerUrl, "Bundler RPC URL")
+            .getOrElse { err ->
+                _state.update { it.copy(cdpErrorMessage = err.message, cdpStatusMessage = null) }
+                return
+            }
+        val cleanPaymaster = CoinbaseContractFactoryEngine.validateHttpsUrl(paymasterUrl, "Paymaster RPC URL")
+            .getOrElse { err ->
+                _state.update { it.copy(cdpErrorMessage = err.message, cdpStatusMessage = null) }
+                return
+            }
+        val safeBudget = budgetUsd.coerceIn(0.0, 1_000_000.0)
+        val safePerTx = perTxMaxUsd.coerceIn(0.01, 5_000.0)
+        val now = System.currentTimeMillis()
+
+        viewModelScope.launch(Dispatchers.IO) {
+            if (rawCdpApiKey.isNotBlank()) {
+                cdpFactoryStore.saveCdpApiKey(rawCdpApiKey).onFailure { err ->
+                    _state.update { it.copy(cdpErrorMessage = err.message ?: "Invalid CDP API key.") }
+                    return@launch
+                }
+            }
+            if (rawBaseScanKey.isNotBlank()) {
+                cdpFactoryStore.saveBaseScanApiKey(rawBaseScanKey).onFailure { err ->
+                    _state.update { it.copy(cdpErrorMessage = err.message ?: "Invalid BaseScan API key.") }
+                    return@launch
+                }
+            }
+            val hasCdp = cdpFactoryStore.hasCdpApiKey()
+            val hasBaseScan = cdpFactoryStore.hasBaseScanApiKey()
+            val cur = _state.value
+            val updated = cur.cdpFactoryConfig.copy(
+                cdpProjectId = projectId.trim(),
+                bundlerRpcUrl = cleanBundler,
+                paymasterRpcUrl = cleanPaymaster,
+                sponsorshipBudgetUsd = safeBudget,
+                perTxMaxSponsorGasUsd = safePerTx,
+                autoFallbackToUserPays = autoFallback,
+                hasSealedCdpApiKey = hasCdp,
+                hasSealedBaseScanKey = hasBaseScan,
+                updatedAtMillis = now
+            )
+            val entry = CoinbaseContractFactoryEngine.appendAudit(
+                chain = cur.cdpAuditChain,
+                action = "PAYMASTER_CONFIG_SAVED",
+                actor = cur.activeRole.label,
+                detail = "Status=${updated.liveStatusLabel()}, budget=$${String.format(Locale.US, "%.2f", safeBudget)}, perTxCap=$${String.format(Locale.US, "%.2f", safePerTx)}, fallback=$autoFallback, keySealed=$hasCdp",
+                simulated = !updated.isLiveConfigured(),
+                nowMillis = now
+            )
+            _state.update {
+                it.copy(
+                    cdpFactoryConfig = updated,
+                    cdpAuditChain = it.cdpAuditChain + entry,
+                    cdpStatusMessage = "Paymaster config saved (${updated.liveStatusLabel()} · key sealed=$hasCdp).",
+                    cdpErrorMessage = null
+                )
+            }
+            persistCoinbaseFactoryState()
+            recordMuseAudit("CDP_CONFIG_SAVED", "IMPLEMENTED", "CDP status=${updated.liveStatusLabel()} budget=$safeBudget keySealed=$hasCdp")
+        }
+    }
+
+    fun clearCdpApiKey() {
+        val now = System.currentTimeMillis()
+        viewModelScope.launch(Dispatchers.IO) {
+            cdpFactoryStore.clearCdpApiKey()
+            val cur = _state.value
+            val entry = CoinbaseContractFactoryEngine.appendAudit(
+                chain = cur.cdpAuditChain,
+                action = "CDP_API_KEY_CLEARED",
+                actor = cur.activeRole.label,
+                detail = "Removed sealed cdp_api_key.enc from Android Keystore.",
+                simulated = true,
+                nowMillis = now
+            )
+            _state.update { s ->
+                s.copy(
+                    cdpFactoryConfig = s.cdpFactoryConfig.copy(hasSealedCdpApiKey = false, updatedAtMillis = now),
+                    cdpAuditChain = s.cdpAuditChain + entry,
+                    cdpStatusMessage = "Cleared sealed CDP API key. Status: ${CoinbaseContractFactoryEngine.LIVE_STATUS_AWAITING}.",
+                    cdpErrorMessage = null
+                )
+            }
+            persistCoinbaseFactoryState()
+            recordMuseAudit("CDP_KEY_CLEARED", "IMPLEMENTED", "Cleared sealed CDP API key from Keystore.")
+        }
+    }
+
+    fun toggleCdpEmergencyPause(pause: Boolean) {
+        val now = System.currentTimeMillis()
+        val cur = _state.value
+        val updated = cur.cdpFactoryConfig.copy(emergencyPauseActive = pause, updatedAtMillis = now)
+        val entry = CoinbaseContractFactoryEngine.appendAudit(
+            chain = cur.cdpAuditChain,
+            action = if (pause) "PAYMASTER_EMERGENCY_PAUSE" else "PAYMASTER_RESUMED",
+            actor = cur.activeRole.label,
+            detail = "Emergency pause set to $pause.",
+            simulated = !updated.isLiveConfigured(),
+            nowMillis = now
+        )
+        _state.update {
+            it.copy(
+                cdpFactoryConfig = updated,
+                cdpAuditChain = it.cdpAuditChain + entry,
+                cdpStatusMessage = if (pause) "Paymaster EMERGENCY PAUSE activated. All sponsored deployments blocked." else "Paymaster resumed.",
+                cdpErrorMessage = null
+            )
+        }
+        persistCoinbaseFactoryState()
+        recordMuseAudit("CDP_EMERGENCY_PAUSE", if (pause) "BLOCKED" else "CONFIRMED", "Paymaster emergencyPause=$pause")
+    }
+
+    fun probeLiveCdpBundler() {
+        val cur = _state.value
+        viewModelScope.launch(Dispatchers.IO) {
+            val apiKey = cdpFactoryStore.readCdpApiKeyInternal()
+            CoinbaseCdpClient.probeSupportedEntryPoints(
+                config = cur.cdpFactoryConfig,
+                sealedApiKey = apiKey,
+                founderMfaVerified = cur.mfaVerified
+            ).fold(
+                onSuccess = { body ->
+                    val entry = CoinbaseContractFactoryEngine.appendAudit(
+                        chain = _state.value.cdpAuditChain,
+                        action = "LIVE_CDP_PROBE_OK",
+                        actor = cur.activeRole.label,
+                        detail = "eth_supportedEntryPoints returned HTTP 200 (${body.length} bytes).",
+                        simulated = false
+                    )
+                    _state.update {
+                        it.copy(
+                            cdpAuditChain = it.cdpAuditChain + entry,
+                            cdpStatusMessage = "Live CDP Bundler probe OK: ${body.take(180)}",
+                            cdpErrorMessage = null
+                        )
+                    }
+                    persistCoinbaseFactoryState()
+                },
+                onFailure = { err ->
+                    _state.update {
+                        it.copy(
+                            cdpErrorMessage = err.message ?: CoinbaseContractFactoryEngine.LIVE_STATUS_AWAITING,
+                            cdpStatusMessage = null
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun askCdpContractAiAssistant(rawPrompt: String) {
+        val cleanPrompt = rawPrompt.trim()
+        if (cleanPrompt.isEmpty()) return
+        val cur = _state.value
+        val systemContext = """
+            You are the ANIKA Nexus Smart Contract Advisory Assistant (powered by Gemini via Firebase AI Logic).
+            HARD SAFETY RULES:
+            - Advisory only: you CANNOT independently deploy contracts, sign transactions, transfer ownership, or move treasury funds. All deployments require Founder Admin + MFA + authorized wallet signature.
+            - Always state clearly that zero gas for the user is achieved via ERC-4337 Paymaster gas sponsorship (the sponsor pays the network fee; blockchain execution still consumes gas).
+            - Active Paymaster status: ${cur.cdpFactoryConfig.liveStatusLabel()}. Remaining sponsor budget: $${String.format(Locale.US, "%.2f", cur.cdpFactoryConfig.remainingCreditsUsd)}.
+            - Base Mainnet chainId=8453, Base Sepolia chainId=84532, EntryPoint v0.7=${CoinbaseContractFactoryEngine.ERC4337_ENTRYPOINT_V07}, CREATE2=${CoinbaseContractFactoryEngine.CANONICAL_CREATE2_FACTORY}.
+            - For Solidity answers, use OpenZeppelin v5 patterns, Solidity 0.8.23, Ownable/AccessControl, ReentrancyGuard, and max 2500 bps (25%) royalty cap.
+            - For 1:1:1 asset-backed NFTs, note that minting represents a transferable record and does not auto-transfer legal title without an executed agreement.
+
+            User question:
+            $cleanPrompt
+        """.trimIndent()
+
+        cdpAiJob?.cancel()
+        _state.update { it.copy(cdpAiBusy = true, cdpAiResponse = "", cdpErrorMessage = null) }
+        cdpAiJob = viewModelScope.launch {
+            try {
+                val (finalText, usedModel) = GeminiFailoverHelper.streamText(
+                    primary = tcPrimaryTextModel,
+                    fallback = tcFallbackTextModel,
+                    prompt = systemContext
+                ) { accumulated, _ ->
+                    _state.update { it.copy(cdpAiResponse = accumulated) }
+                }
+                _state.update {
+                    it.copy(
+                        cdpAiBusy = false,
+                        cdpAiResponse = finalText.ifEmpty { it.cdpAiResponse },
+                        cdpStatusMessage = "Gemini contract advisory completed via $usedModel (advisory only)."
+                    )
+                }
+            } catch (e: TimeoutCancellationException) {
+                Log.e("CdpFactoryAI", "CDP AI assistant timed out across primary/fallback", e)
+                _state.update {
+                    it.copy(
+                        cdpAiBusy = false,
+                        cdpErrorMessage = "Gemini timed out across ${GeminiFailoverHelper.PRIMARY_MODEL} and ${GeminiFailoverHelper.FALLBACK_MODEL}. Check connectivity and retry."
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("CdpFactoryAI", "Firebase AI Logic request failed", e)
+                _state.update {
+                    it.copy(
+                        cdpAiBusy = false,
+                        cdpErrorMessage = e.message ?: "Live Gemini AI request failed."
+                    )
+                }
+            }
+        }
+    }
+
+    // ==================== UNIFIED ANIKA NEXUS 5.0 PLATFORM CORE ====================
+
+    fun buildUniversalPlatformActions(): UniversalPlatformUiActions = UniversalPlatformUiActions(
+        onReconcileAllAssets = ::reconcileAllUniversalAssets,
+        onImportGoogleSheetCsv = ::importGoogleSheetTabCsv,
+        onPublishManualEvent = ::publishUniversalEvent,
+        onDelegateTask = ::delegateUniversalAgentTask,
+        onAdvanceTask = ::advanceUniversalAgentTask,
+        onSendAgentMessage = ::sendUniversalAgentMessage,
+        onRecordMemory = ::recordUniversalMemory,
+        onConfigureProvider = ::configureGatewayProvider,
+        onClearProviderCredential = ::clearGatewayProviderCredential,
+        onProbeProvider = ::probeGatewayProviderLive,
+        onCreateMotionPictureProject = ::createMotionPictureProject,
+        onAdvanceMotionPictureStage = ::advanceMotionPictureProjectStage,
+        onCreateDocumentEnvelope = ::createDocumentSignatureEnvelope,
+        onSignEnvelopeInternal = ::signDocumentEnvelopeInternal,
+        onMarkEmailDispatched = ::markEnvelopeEmailDispatched,
+        onCreateResearchRecord = ::createMarineResearchRecord,
+        onClearMessages = { _state.update { it.copy(universalStatusMessage = null, universalErrorMessage = null) } }
+    )
+
+    private fun loadUniversalPlatformState() {
+        viewModelScope.launch(Dispatchers.IO) {
+            universalPlatformStore.load().onSuccess { snap ->
+                val defaults = UniversalIntegrationGatewayEngine.defaultProviders(
+                    baseRpcLive = _state.value.networkStatus?.blockNumber != null,
+                    baseBlockNumber = _state.value.networkStatus?.blockNumber,
+                    cdpConfigured = _state.value.cdpFactoryConfig.isLiveConfigured(),
+                    ifsConfigured = _state.value.ifsAuthConfig.isCompleteForFutureActivation()
+                )
+                val mergedProviders = if (snap == null || snap.providers.isEmpty()) {
+                    defaults
+                } else {
+                    val savedById = snap.providers.associateBy { it.providerId }
+                    defaults.map { def ->
+                        val saved = savedById[def.providerId]
+                        val hasCred = universalPlatformStore.hasProviderCredential(def.providerId)
+                        saved?.copy(hasSealedCredential = hasCred || def.hasSealedCredential)
+                            ?: def.copy(hasSealedCredential = hasCred || def.hasSealedCredential)
+                    }
+                }
+                _state.update { cur ->
+                    if (snap == null) {
+                        cur.copy(universalGatewayProviders = mergedProviders)
+                    } else {
+                        cur.copy(
+                            universalEventBus = snap.eventBus,
+                            universalAgentTasks = snap.tasks,
+                            universalAgentMessages = snap.messages,
+                            universalMemories = snap.memories.ifEmpty { UniversalPlatformFoundationEngine.defaultVerifiedFoundationMemories() },
+                            universalGatewayProviders = mergedProviders,
+                            universalImportedSheetAssets = snap.importedSheetAssets,
+                            universalMotionPictures = snap.motionPictureProjects.ifEmpty { UniversalDomainWorkspacesEngine.defaultMotionPictureProjects() },
+                            universalDocEnvelopes = snap.documentEnvelopes,
+                            universalMarineResearch = snap.marineResearchRecords.ifEmpty { UniversalDomainWorkspacesEngine.defaultMarineResearchLibrary() },
+                            universalPlatformLoaded = true
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                Log.w("MainnetExecVM", "Universal platform keystore load warning: ${err.message}")
+            }
+            reconcileAllUniversalAssetsInternal(emitEvent = false)
+        }
+    }
+
+    private fun persistUniversalPlatformState() {
+        val snap = _state.value.let { s ->
+            NexusUniversalPlatformSnapshot(
+                savedAtMillis = System.currentTimeMillis(),
+                eventBus = s.universalEventBus,
+                tasks = s.universalAgentTasks,
+                messages = s.universalAgentMessages,
+                memories = s.universalMemories,
+                providers = s.universalGatewayProviders,
+                importedSheetAssets = s.universalImportedSheetAssets,
+                motionPictureProjects = s.universalMotionPictures,
+                documentEnvelopes = s.universalDocEnvelopes,
+                marineResearchRecords = s.universalMarineResearch
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            universalPlatformStore.save(snap).onSuccess {
+                _state.update { it.copy(universalPlatformLoaded = true) }
+            }.onFailure { err ->
+                _state.update { it.copy(universalErrorMessage = "Failed to save platform state: ${err.message}") }
+            }
+        }
+    }
+
+    private fun appendUniversalEvent(
+        type: NexusEventType,
+        sourceModule: String,
+        summary: String,
+        subjectAssetId: String? = null
+    ) {
+        val cur = _state.value
+        val ev = UniversalPlatformFoundationEngine.publishEvent(
+            existingChain = cur.universalEventBus,
+            type = type,
+            sourceModule = sourceModule,
+            actor = cur.activeRole.label,
+            summary = summary,
+            subjectAssetId = subjectAssetId
+        )
+        _state.update { it.copy(universalEventBus = it.universalEventBus + ev) }
+    }
+
+    fun publishUniversalEvent(
+        type: NexusEventType,
+        sourceModule: String,
+        summary: String,
+        subjectAssetId: String?
+    ) {
+        appendUniversalEvent(type, sourceModule, summary, subjectAssetId)
+        val latest = _state.value.universalEventBus.lastOrNull()
+        _state.update {
+            it.copy(
+                universalStatusMessage = "Event ${latest?.eventId} (${type.topic}) dispatched to ${latest?.notifiedAgentCount ?: 0} subscribed agents.",
+                universalErrorMessage = null
+            )
+        }
+        persistUniversalPlatformState()
+    }
+
+    fun reconcileAllUniversalAssets() {
+        viewModelScope.launch(Dispatchers.IO) {
+            reconcileAllUniversalAssetsInternal(emitEvent = true)
+        }
+    }
+
+    private suspend fun reconcileAllUniversalAssetsInternal(emitEvent: Boolean) {
+        val roomAssets = runCatching { database.assetDao().getAllOnce() }.getOrDefault(emptyList())
+        val cur = _state.value
+        val (records, summary) = UniversalAssetReconciliationEngine.reconcileAllSources(
+            roomAssets = roomAssets,
+            portfolioAssets = cur.portfolioAssets,
+            cdpDeployments = cur.cdpDeployments,
+            importedSheetRecords = cur.universalImportedSheetAssets
+        )
+        val block = cur.networkStatus?.blockNumber
+        val syncedProviders = cur.universalGatewayProviders.map { p ->
+            when (p.providerId) {
+                "base_mainnet_rpc" -> if (block != null) {
+                    p.copy(status = GatewayConnectionStatus.CONNECTED_LIVE, statusNote = "Synced block #$block on Base 8453")
+                } else p
+                "coinbase_cdp" -> p.copy(
+                    hasSealedCredential = cur.cdpFactoryConfig.hasSealedCdpApiKey,
+                    status = if (cur.cdpFactoryConfig.isLiveConfigured()) GatewayConnectionStatus.CREDENTIALS_STAGED else GatewayConnectionStatus.AWAITING_CREDENTIALS,
+                    statusNote = cur.cdpFactoryConfig.liveStatusLabel()
+                )
+                "ifs_cloud" -> p.copy(
+                    hasSealedCredential = cur.ifsAuthConfig.hasSealedClientSecret,
+                    status = if (cur.ifsAuthConfig.isCompleteForFutureActivation()) GatewayConnectionStatus.CREDENTIALS_STAGED else GatewayConnectionStatus.AWAITING_CREDENTIALS,
+                    statusNote = cur.ifsAuthConfig.liveStatusLabel()
+                )
+                else -> p
+            }
+        }
+        _state.update {
+            it.copy(
+                universalReconciledAssets = records,
+                universalReconcileSummary = summary,
+                universalGatewayProviders = syncedProviders,
+                universalStatusMessage = if (emitEvent) {
+                    "Reconciled ${summary.totalRecords} universal assets (${summary.versionVariantsPreserved} distinct versions preserved, ${summary.exactDuplicatesSkipped} exact duplicates skipped)."
+                } else it.universalStatusMessage,
+                universalErrorMessage = null
+            )
+        }
+        if (emitEvent) {
+            appendUniversalEvent(
+                type = NexusEventType.ASSET_MODIFIED,
+                sourceModule = "UNIVERSAL_RECONCILER",
+                summary = "Reconciled ${summary.totalRecords} records across Room DB (${roomAssets.size}), Suno (44), 1:1:1 Portfolio (${cur.portfolioAssets.size}), CDP (${cur.cdpDeployments.size}) & Sheets (${cur.universalImportedSheetAssets.size})."
+            )
+            persistUniversalPlatformState()
+        }
+    }
+
+    fun importGoogleSheetTabCsv(tab: UniversalAssetSource, rawCsv: String, accountLabel: String) {
+        UniversalAssetReconciliationEngine.importGoogleSheetsTabCsv(tab, rawCsv, accountLabel).fold(
+            onSuccess = { imported ->
+                _state.update { s ->
+                    val merged = s.universalImportedSheetAssets + imported
+                    s.copy(
+                        universalImportedSheetAssets = merged,
+                        universalStatusMessage = "Imported ${imported.size} row(s) from ${tab.label} ($accountLabel).",
+                        universalErrorMessage = null
+                    )
+                }
+                appendUniversalEvent(
+                    type = NexusEventType.ASSET_CREATED,
+                    sourceModule = tab.code,
+                    summary = "Imported ${imported.size} Google Sheets rows from ${tab.label} ($accountLabel)."
+                )
+                recordMuseAudit("SHEETS_TAB_IMPORT", "IMPLEMENTED", "Imported ${imported.size} rows from ${tab.code} ($accountLabel).")
+                persistUniversalPlatformState()
+                reconcileAllUniversalAssets()
+            },
+            onFailure = { err ->
+                _state.update { it.copy(universalErrorMessage = err.message ?: "CSV import failed.", universalStatusMessage = null) }
+            }
+        )
+    }
+
+    fun delegateUniversalAgentTask(
+        title: String,
+        description: String,
+        fromAgentId: String,
+        toAgentId: String,
+        linkedAssetId: String?,
+        dependsOnTaskId: String?,
+        privilegedAction: Boolean
+    ) {
+        val cur = _state.value
+        UniversalPlatformFoundationEngine.delegateTask(
+            existingTasks = cur.universalAgentTasks,
+            title = title,
+            description = description,
+            fromAgentId = fromAgentId,
+            toAgentId = toAgentId,
+            linkedUniversalAssetId = linkedAssetId,
+            dependsOnTaskId = dependsOnTaskId,
+            privilegedAction = privilegedAction
+        ).fold(
+            onSuccess = { task ->
+                _state.update {
+                    it.copy(
+                        universalAgentTasks = listOf(task) + it.universalAgentTasks,
+                        universalStatusMessage = "Task ${task.taskId} delegated ${task.fromAgentId} → ${task.toAgentId} (${task.status.label}).",
+                        universalErrorMessage = null
+                    )
+                }
+                recordMuseAudit("AGENT_TASK_DELEGATED", "IMPLEMENTED", "${task.taskId}: ${task.fromAgentId}->${task.toAgentId} (${task.status.name})")
+                persistUniversalPlatformState()
+            },
+            onFailure = { err ->
+                _state.update { it.copy(universalErrorMessage = err.message ?: "Task delegation failed.", universalStatusMessage = null) }
+            }
+        )
+    }
+
+    fun advanceUniversalAgentTask(taskId: String, nextStatus: DelegationTaskStatus, resultSummary: String) {
+        val cur = _state.value
+        val existing = cur.universalAgentTasks.firstOrNull { it.taskId == taskId } ?: return
+        UniversalPlatformFoundationEngine.advanceTaskStatus(
+            task = existing,
+            allTasks = cur.universalAgentTasks,
+            nextStatus = nextStatus,
+            resultSummary = resultSummary,
+            founderRole = cur.activeRole,
+            mfaVerified = cur.mfaVerified
+        ).fold(
+            onSuccess = { updated ->
+                _state.update { s ->
+                    s.copy(
+                        universalAgentTasks = s.universalAgentTasks.map { if (it.taskId == taskId) updated else it },
+                        universalStatusMessage = "Task ${updated.taskId} → ${updated.status.label}.",
+                        universalErrorMessage = null
+                    )
+                }
+                if (updated.status == DelegationTaskStatus.COMPLETED) {
+                    appendUniversalEvent(
+                        type = NexusEventType.AGENT_TASK_COMPLETED,
+                        sourceModule = updated.targetDepartment.code,
+                        summary = "${updated.taskId} '${updated.title}' completed by ${updated.toAgentId}.",
+                        subjectAssetId = updated.linkedUniversalAssetId
+                    )
+                }
+                persistUniversalPlatformState()
+            },
+            onFailure = { err ->
+                _state.update { it.copy(universalErrorMessage = err.message ?: "Unable to advance task.", universalStatusMessage = null) }
+            }
+        )
+    }
+
+    fun sendUniversalAgentMessage(
+        fromAgentId: String,
+        toAgentId: String,
+        protocol: String,
+        subject: String,
+        body: String,
+        linkedAssetId: String?
+    ) {
+        UniversalPlatformFoundationEngine.sendAgentMessage(fromAgentId, toAgentId, protocol, subject, body, linkedAssetId).fold(
+            onSuccess = { msg ->
+                _state.update {
+                    it.copy(
+                        universalAgentMessages = listOf(msg) + it.universalAgentMessages,
+                        universalStatusMessage = "Dispatched ${msg.protocol} envelope ${msg.messageId} (${msg.fromAgentId} → ${msg.toAgentId}).",
+                        universalErrorMessage = null
+                    )
+                }
+                persistUniversalPlatformState()
+            },
+            onFailure = { err ->
+                _state.update { it.copy(universalErrorMessage = err.message ?: "Message failed.", universalStatusMessage = null) }
+            }
+        )
+    }
+
+    fun recordUniversalMemory(
+        scope: MemoryScope,
+        tier: KnowledgeVerificationTier,
+        ownerAgentId: String,
+        title: String,
+        content: String,
+        citation: String,
+        linkedAssetId: String?
+    ) {
+        UniversalPlatformFoundationEngine.recordMemory(
+            existing = _state.value.universalMemories,
+            scope = scope,
+            verificationTier = tier,
+            ownerAgentId = ownerAgentId,
+            title = title,
+            content = content,
+            sourceCitation = citation,
+            linkedUniversalAssetId = linkedAssetId
+        ).fold(
+            onSuccess = { mem ->
+                _state.update {
+                    it.copy(
+                        universalMemories = listOf(mem) + it.universalMemories,
+                        universalStatusMessage = "Saved ${mem.verificationTier.label} '${mem.title}' v${mem.version}.",
+                        universalErrorMessage = null
+                    )
+                }
+                persistUniversalPlatformState()
+            },
+            onFailure = { err ->
+                _state.update { it.copy(universalErrorMessage = err.message ?: "Memory entry rejected.", universalStatusMessage = null) }
+            }
+        )
+    }
+
+    fun configureGatewayProvider(
+        providerId: String,
+        endpointUrl: String,
+        accountLabel: String,
+        refreshMinutes: Int,
+        rawSecret: String
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (rawSecret.isNotBlank()) {
+                universalPlatformStore.saveProviderCredential(providerId, rawSecret).onFailure { err ->
+                    _state.update { it.copy(universalErrorMessage = err.message ?: "Credential validation failed.") }
+                    return@launch
+                }
+            }
+            val hasSecret = universalPlatformStore.hasProviderCredential(providerId)
+            val current = _state.value.universalGatewayProviders.firstOrNull { it.providerId == providerId } ?: return@launch
+            UniversalIntegrationGatewayEngine.configureProvider(
+                current = current,
+                endpointUrl = endpointUrl,
+                accountLabel = accountLabel,
+                refreshMinutes = refreshMinutes,
+                hasSealedSecret = hasSecret || current.hasSealedCredential
+            ).fold(
+                onSuccess = { updated ->
+                    _state.update { s ->
+                        s.copy(
+                            universalGatewayProviders = s.universalGatewayProviders.map { if (it.providerId == providerId) updated else it },
+                            universalStatusMessage = "Saved ${updated.displayName} (${updated.status.label}).",
+                            universalErrorMessage = null
+                        )
+                    }
+                    recordMuseAudit("GATEWAY_PROVIDER_CONFIG", "IMPLEMENTED", "${updated.providerId} -> ${updated.status.name}")
+                    persistUniversalPlatformState()
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(universalErrorMessage = err.message ?: "Invalid provider config.") }
+                }
+            )
+        }
+    }
+
+    fun clearGatewayProviderCredential(providerId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            universalPlatformStore.clearProviderCredential(providerId)
+            _state.update { s ->
+                s.copy(
+                    universalGatewayProviders = s.universalGatewayProviders.map { p ->
+                        if (p.providerId == providerId) {
+                            p.copy(
+                                hasSealedCredential = false,
+                                status = GatewayConnectionStatus.AWAITING_CREDENTIALS,
+                                statusNote = "Sealed credential cleared · awaiting credentials"
+                            )
+                        } else p
+                    },
+                    universalStatusMessage = "Cleared sealed Keystore credential for $providerId.",
+                    universalErrorMessage = null
+                )
+            }
+            persistUniversalPlatformState()
+        }
+    }
+
+    fun probeGatewayProviderLive(providerId: String) {
+        val cur = _state.value
+        val provider = cur.universalGatewayProviders.firstOrNull { it.providerId == providerId } ?: return
+        _state.update { it.copy(universalProbingProviderId = providerId, universalErrorMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val secret = when (providerId) {
+                "coinbase_cdp" -> cdpFactoryStore.readCdpApiKeyInternal()
+                    ?: universalPlatformStore.readProviderCredentialInternal(providerId)
+                else -> universalPlatformStore.readProviderCredentialInternal(providerId)
+            }
+            val result = UniversalGatewayHttpClient.probeProvider(provider, secret, cur.mfaVerified)
+            val updated = UniversalIntegrationGatewayEngine.recordProbeOutcome(
+                current = provider,
+                succeeded = result.succeeded,
+                latencyMs = result.latencyMs,
+                detail = result.detail
+            )
+            _state.update { s ->
+                s.copy(
+                    universalProbingProviderId = null,
+                    universalGatewayProviders = s.universalGatewayProviders.map { if (it.providerId == providerId) updated else it },
+                    universalStatusMessage = if (result.succeeded) "${provider.displayName}: ${result.detail}" else null,
+                    universalErrorMessage = if (!result.succeeded) "${provider.displayName}: ${result.detail}" else null
+                )
+            }
+            appendUniversalEvent(
+                type = NexusEventType.EXTERNAL_PROVIDER_SYNC,
+                sourceModule = "LIVE_GATEWAY",
+                summary = "Probe ${provider.providerId}: ${if (result.succeeded) "OK" else "FAIL"} (${result.latencyMs}ms) — ${result.detail}"
+            )
+            persistUniversalPlatformState()
+        }
+    }
+
+    fun createMotionPictureProject(title: String, logline: String, masterTrackId: String, linkedAssetId: String?, scenes: Int) {
+        UniversalDomainWorkspacesEngine.createMotionPictureProject(title, logline, masterTrackId, linkedAssetId, scenes).fold(
+            onSuccess = { proj ->
+                _state.update {
+                    it.copy(
+                        universalMotionPictures = listOf(proj) + it.universalMotionPictures,
+                        universalStatusMessage = "Registered Motion Picture project ${proj.projectId} ('${proj.title}').",
+                        universalErrorMessage = null
+                    )
+                }
+                appendUniversalEvent(NexusEventType.ASSET_CREATED, "MOTION_PICTURE", "Created production '${proj.title}' linked to master $masterTrackId.", linkedAssetId)
+                persistUniversalPlatformState()
+            },
+            onFailure = { err -> _state.update { it.copy(universalErrorMessage = err.message) } }
+        )
+    }
+
+    fun advanceMotionPictureProjectStage(projectId: String) {
+        val updatedList = _state.value.universalMotionPictures.map { p ->
+            if (p.projectId == projectId) UniversalDomainWorkspacesEngine.advanceProductionStage(p) else p
+        }
+        val moved = updatedList.firstOrNull { it.projectId == projectId } ?: return
+        _state.update {
+            it.copy(
+                universalMotionPictures = updatedList,
+                universalStatusMessage = "'${moved.title}' moved to ${moved.stage.label}.",
+                universalErrorMessage = null
+            )
+        }
+        appendUniversalEvent(NexusEventType.ASSET_MODIFIED, "MOTION_PICTURE", "${moved.projectId} advanced to ${moved.stage.label}.", moved.linkedUniversalAssetId)
+        persistUniversalPlatformState()
+    }
+
+    fun createDocumentSignatureEnvelope(
+        title: String,
+        docType: String,
+        recipientName: String,
+        recipientEmail: String,
+        bodyText: String,
+        linkedAssetId: String?
+    ) {
+        UniversalDomainWorkspacesEngine.createDocumentEnvelope(title, docType, recipientName, recipientEmail, bodyText, linkedAssetId).fold(
+            onSuccess = { env ->
+                _state.update {
+                    it.copy(
+                        universalDocEnvelopes = listOf(env) + it.universalDocEnvelopes,
+                        universalStatusMessage = "Sealed document ${env.envelopeId} (SHA-256 ${env.documentSha256.take(12)}…).",
+                        universalErrorMessage = null
+                    )
+                }
+                appendUniversalEvent(NexusEventType.DOCUMENT_UPLOADED, "DOCS_ESIGN", "Sealed ${env.envelopeId} '${env.title}' (${env.documentType}).", linkedAssetId)
+                recordMuseAudit("DOC_ENVELOPE_SEALED", "IMPLEMENTED", "${env.envelopeId}: ${env.title}")
+                persistUniversalPlatformState()
+            },
+            onFailure = { err -> _state.update { it.copy(universalErrorMessage = err.message) } }
+        )
+    }
+
+    fun signDocumentEnvelopeInternal(envelopeId: String, signerIdentity: String) {
+        val cur = _state.value
+        val existing = cur.universalDocEnvelopes.firstOrNull { it.envelopeId == envelopeId } ?: return
+        UniversalDomainWorkspacesEngine.signEnvelopeInternalAck(existing, signerIdentity, cur.mfaVerified).fold(
+            onSuccess = { signed ->
+                _state.update { s ->
+                    s.copy(
+                        universalDocEnvelopes = s.universalDocEnvelopes.map { if (it.envelopeId == envelopeId) signed else it },
+                        universalStatusMessage = "Signed ${signed.envelopeId} via internal SHA-256 ack (${signed.signedBy}).",
+                        universalErrorMessage = null
+                    )
+                }
+                appendUniversalEvent(NexusEventType.OWNERSHIP_UPDATED, "DOCS_ESIGN", "Internal SHA-256 acknowledgment recorded on ${signed.envelopeId} by ${signed.signedBy}.", signed.linkedUniversalAssetId)
+                recordMuseAudit("DOC_ENVELOPE_SIGNED", "CONFIRMED", "${signed.envelopeId} signed by ${signed.signedBy}")
+                persistUniversalPlatformState()
+            },
+            onFailure = { err -> _state.update { it.copy(universalErrorMessage = err.message) } }
+        )
+    }
+
+    fun markEnvelopeEmailDispatched(envelopeId: String) {
+        _state.update { s ->
+            s.copy(
+                universalDocEnvelopes = s.universalDocEnvelopes.map {
+                    if (it.envelopeId == envelopeId) it.copy(emailDraftDispatched = true) else it
+                },
+                universalStatusMessage = "Opened device email draft for $envelopeId (zero-permission mailto: handoff)."
+            )
+        }
+        persistUniversalPlatformState()
+    }
+
+    fun createMarineResearchRecord(
+        category: ResearchDomainCategory,
+        title: String,
+        summary: String,
+        citation: String,
+        tier: KnowledgeVerificationTier,
+        linkedAssetId: String?,
+        targetFundingUsd: Double?,
+        deadlineIso: String
+    ) {
+        UniversalDomainWorkspacesEngine.createResearchRecord(
+            category, title, summary, citation, tier, linkedAssetId, targetFundingUsd, deadlineIso
+        ).fold(
+            onSuccess = { rec ->
+                _state.update {
+                    it.copy(
+                        universalMarineResearch = listOf(rec) + it.universalMarineResearch,
+                        universalStatusMessage = "Saved ${rec.category.label} record ${rec.recordId}.",
+                        universalErrorMessage = null
+                    )
+                }
+                appendUniversalEvent(NexusEventType.DOCUMENT_UPLOADED, "EDU_MARINE", "Added ${rec.category.label}: '${rec.title}'.", linkedAssetId)
+                persistUniversalPlatformState()
+            },
+            onFailure = { err -> _state.update { it.copy(universalErrorMessage = err.message) } }
+        )
+    }
+
     override fun onCleared() {
         super.onCleared()
         aiStreamJob?.cancel()
         aiStreamJob = null
+        cdpAiJob?.cancel()
+        cdpAiJob = null
         signedRawTxCache = null
         localWallet.shutdown()
     }

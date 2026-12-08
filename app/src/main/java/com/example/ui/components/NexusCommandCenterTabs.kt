@@ -63,7 +63,10 @@ import com.example.ui.MainnetExecutionUiState
 import com.example.ui.ROUTE_AI_STUDIO
 import com.example.ui.ROUTE_BASE_DEV
 import com.example.ui.ROUTE_FINANCE_DEPT
+import com.example.ui.ROUTE_FINANCIAL_INSTRUMENTS
+import com.example.ui.ROUTE_GARCIA_SOUNDS
 import com.example.ui.ROUTE_REGISTRY
+import com.example.ui.ROUTE_SUNO
 import com.example.ui.ROUTE_WEB3_BROWSER_DRIVE
 import com.example.ui.ROUTE_WORKBENCH
 import com.example.wallet.WalletActivationStatus
@@ -92,43 +95,165 @@ fun MasterCommandCenterTab(
         state.driveDocuments.none { it.ipRecordId.equals(r.recordIdHex, ignoreCase = true) }
     } ?: 0
 
+    val liveProviderCount = state.universalGatewayProviders.count {
+        it.status == com.example.domain.GatewayConnectionStatus.CONNECTED_LIVE
+    }
+    val totalProviders = state.universalGatewayProviders.size
+    val reconciledCount = state.universalReconciledAssets.size.takeIf { it > 0 } ?: (state.portfolioAssets.size + (report?.totalAssets ?: 0))
+    val allDeptAgents = com.example.domain.UniversalDepartmentRegistry.ALL_AGENTS.size
+    val liveConnectedIds = state.universalGatewayProviders
+        .filter { it.status == com.example.domain.GatewayConnectionStatus.CONNECTED_LIVE }
+        .map { it.providerId }
+        .toSet()
+    val operationalAgents = com.example.domain.UniversalDepartmentRegistry.ALL_AGENTS.count {
+        it.runtimeStatus(liveConnectedIds, state.socEmergencyPauseActive) == com.example.domain.AgentRuntimeStatus.OPERATIONAL
+    }
+
+    // Canonical 18 Unified Workspaces (Master Implementation Directive §19)
     val sections = listOf(
-        CommandCenterSectionTile(1, "1. Mainnet (8453)", liveBlock?.let { "Block #$it" } ?: "Sync RPC", "${state.networkStatus?.gasPriceGwei ?: "—"} gwei", if (liveBlock != null) "LIVE" else "PENDING", "tab:4"),
-        CommandCenterSectionTile(2, "2. Wallet Gate", state.walletActivation.status.label, state.walletActivation.checksumAddress.take(12).ifBlank { "Disconnected" }, if (state.walletActivation.status == WalletActivationStatus.CONNECTED_VERIFIED) "OK" else "AUTH", "tab:1"),
-        CommandCenterSectionTile(3, "3. Web3 Browser", "${state.originPermissions.size} origins", "${state.pendingDAppRequests.size} pending req", "HTTPS", "route:$ROUTE_WEB3_BROWSER_DRIVE"),
-        CommandCenterSectionTile(4, "4. Nexus Drive", "${state.driveDocuments.size} files", "AES-256-GCM", "LOCKED", "route:$ROUTE_WEB3_BROWSER_DRIVE"),
-        CommandCenterSectionTile(5, "5. IP Registry", "${report?.totalAssets ?: 0} assets", "$missingDocsCount need docs", "ACTIVE", "tab:2"),
-        CommandCenterSectionTile(6, "6. IP Liquidator", "${report?.vaultReport?.activeLockedPositions ?: 0} locked", "$${fmt2(report?.vaultReport?.totalOutstandingDebtUsd ?: 0.0)} debt", "ACTIVE", "tab:3"),
-        CommandCenterSectionTile(7, "7. Smart Contracts", "${SmartContractFactoryEngine.TEMPLATES.size} templates", "${state.deploymentManifests.size} staged", "0.8.23", "tab:5"),
-        CommandCenterSectionTile(8, "8. Universal Ledger", "${statements.settledEntryCount} settled", "${statements.pendingUnsettledCount} pending", if (statements.isBalanceSheetBalanced) "BALANCED" else "CHECK", "tab:6"),
-        CommandCenterSectionTile(9, "9. Treasury", "$${statements.totalAssets.toPlainString()}", "${state.scheduledPayouts.size} scheduled", "0.05/0.10", "tab:6"),
-        CommandCenterSectionTile(10, "10. AI Agents", "${state.aiAgents.size} agents", "${state.agentHandoffs.size} handoffs", "GATED", "tab:7"),
-        CommandCenterSectionTile(11, "11. Dev Lab", "Gemini + IDE", "Live Studio", "READY", "route:$ROUTE_AI_STUDIO"),
+        CommandCenterSectionTile(
+            1,
+            "1. Asset Portfolio",
+            "$reconciledCount unified",
+            "${state.portfolioAssets.size} 1:1:1 · ${state.portfolioAssets.count { it.nftLink.status == com.example.domain.NftLinkStatus.MINTED_VERIFIED || it.nftLink.status == com.example.domain.NftLinkStatus.TRANSFERRED }} NFTs",
+            "1:1:1",
+            "tab:11"
+        ),
+        CommandCenterSectionTile(
+            2,
+            "2. Agent Network",
+            "$allDeptAgents agents",
+            "$operationalAgents active · 8 depts",
+            "A2A/MCP",
+            "tab:14"
+        ),
+        CommandCenterSectionTile(
+            3,
+            "3. Live Gateway",
+            "$liveProviderCount/$totalProviders live",
+            "13 protocols · Keystore",
+            "HTTPS",
+            "tab:15"
+        ),
+        CommandCenterSectionTile(
+            4,
+            "4. ANIKA Capital",
+            "${report?.totalAssets ?: 0} IP recs",
+            "Vaults & instruments",
+            "CAPITAL",
+            "route:$ROUTE_FINANCIAL_INSTRUMENTS"
+        ),
+        CommandCenterSectionTile(
+            5,
+            "5. IP-Liquidator",
+            "${report?.vaultReport?.activeLockedPositions ?: 0} locked",
+            "$${fmt2(report?.vaultReport?.totalOutstandingDebtUsd ?: 0.0)} debt",
+            "LTV",
+            "tab:3"
+        ),
+        CommandCenterSectionTile(
+            6,
+            "6. CDP Factory",
+            "${state.cdpDeployments.size} staged",
+            "${formatUsd(state.cdpFactoryConfig.remainingCreditsUsd)} sponsor",
+            "ERC-4337",
+            "tab:13"
+        ),
+        CommandCenterSectionTile(
+            7,
+            "7. Base Wallet",
+            state.walletActivation.status.label,
+            liveBlock?.let { "Block #$it" } ?: AnikaConstants.PRIMARY_IDENTITY_ENS,
+            if (state.walletActivation.status == WalletActivationStatus.CONNECTED_VERIFIED) "OK" else "AUTH",
+            "tab:1"
+        ),
+        CommandCenterSectionTile(
+            8,
+            "8. NFT Studio",
+            "${SmartContractFactoryEngine.TEMPLATES.size} templates",
+            "${state.deploymentManifests.size} staged manifests",
+            "ERC-721",
+            "tab:5"
+        ),
+        CommandCenterSectionTile(
+            9,
+            "9. Treasury",
+            "$${statements.totalAssets.toPlainString()}",
+            "${statements.settledEntryCount} settled · 0.05/0.10",
+            if (statements.isBalanceSheetBalanced) "BALANCED" else "CHECK",
+            "tab:6"
+        ),
+        CommandCenterSectionTile(
+            10,
+            "10. Music & Media",
+            "${com.example.domain.SunoCatalog.tracks.size} masters",
+            "Garcia Sounds · Suno",
+            "AUDIO",
+            "route:$ROUTE_GARCIA_SOUNDS"
+        ),
+        CommandCenterSectionTile(
+            11,
+            "11. Motion Picture",
+            "${state.universalMotionPictures.size} projects",
+            "Scripts · scenes · sync",
+            "FILM",
+            "tab:16"
+        ),
         CommandCenterSectionTile(
             12,
-            "12. Security SOC",
+            "12. Enterprise Ops",
+            "${state.ifsAssetMappings.size} IFS sync",
+            if (state.ifsAuthConfig.isCompleteForFutureActivation()) "Staged · Sandbox" else "Awaiting creds",
+            "ODATA",
+            "tab:12"
+        ),
+        CommandCenterSectionTile(
+            13,
+            "13. Docs & E-Sign",
+            "${state.universalDocEnvelopes.size} envelopes",
+            "${state.driveDocuments.size} Drive files",
+            "SHA-256",
+            "tab:17"
+        ),
+        CommandCenterSectionTile(
+            14,
+            "14. Education",
+            "${state.universalMarineResearch.count { it.category.name !in setOf("GIANT_CLAM_BIOLOGY", "PEARL_FORMATION", "MARINE_CONSERVATION") }} grants/edu",
+            "Nonprofit & curriculum",
+            "EDU",
+            "tab:18"
+        ),
+        CommandCenterSectionTile(
+            15,
+            "15. Marine Research",
+            "${state.universalMarineResearch.count { it.category.name in setOf("GIANT_CLAM_BIOLOGY", "PEARL_FORMATION", "MARINE_CONSERVATION") }} studies",
+            "Giant clam & pearl lab",
+            "OCEAN",
+            "tab:19"
+        ),
+        CommandCenterSectionTile(
+            16,
+            "16. Security & Admin",
             if (state.socEmergencyPauseActive) "PAUSED" else "${state.socVulnerabilities.count { it.status.name != "RESOLVED" }} open",
             "${state.socTestHistory.size} scans · ${if (state.mfaVerified) "MFA ON" else "MFA OFF"}",
             if (state.socEmergencyPauseActive) "HALT" else "SOC",
             "tab:9"
         ),
-        CommandCenterSectionTile(13, "13. Reports", "$confirmedTxCount tx ok", "$pendingTxCount pending", "LIVE", "tab:8"),
-        CommandCenterSectionTile(14, "14. Audit History", "${state.museAuditTrail.size} chained", if (state.museAuditChainValid) "SHA-256 OK" else "TAMPERED", "IMMUTABLE", "tab:8"),
         CommandCenterSectionTile(
-            15,
-            "15. Asset Portfolio",
-            "${state.portfolioAssets.size} registered",
-            "${state.portfolioAssets.count { it.nftLink.status == com.example.domain.NftLinkStatus.MINTED_VERIFIED || it.nftLink.status == com.example.domain.NftLinkStatus.TRANSFERRED }} 1:1 NFTs",
-            "1:1:1",
-            "tab:11"
-        ),
-        CommandCenterSectionTile(
-            16,
-            "16. Tool Center",
+            17,
+            "17. Tool Registry",
             "${com.example.domain.UniversalDevToolCenterEngine.TOOL_REGISTRY.size} tools",
             "${state.tcToolLogs.size} logs · Gemini",
             "SHARED",
             "tab:10"
+        ),
+        CommandCenterSectionTile(
+            18,
+            "18. Monitoring",
+            "${state.universalEventBus.size} events",
+            "$confirmedTxCount tx ok · $pendingTxCount pend",
+            "LIVE",
+            "tab:20"
         )
     )
 
@@ -148,8 +273,8 @@ fun MasterCommandCenterTab(
     ) {
         item {
             SectionHeader(
-                title = "MASTER OPERATIONS COMMAND CENTER",
-                subtitle = "16 Unified Systems · Base Mainnet 8453 · Live Backend Telemetry",
+                title = "ANIKA NEXUS COMMAND CENTER",
+                subtitle = "18 Workspaces · ${AnikaConstants.PRIMARY_IDENTITY_ENS} · Base 8453 & Sepolia 84532",
                 trailing = {
                     OutlinedButton(
                         onClick = onRefreshMainnet,
@@ -157,6 +282,21 @@ fun MasterCommandCenterTab(
                     ) { Text("Sync RPC") }
                 }
             )
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedButton(onClick = { onSelectHubTab(4) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("10-Step Tx") }
+                OutlinedButton(onClick = { onSelectHubTab(2) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("IP Accounting") }
+                OutlinedButton(onClick = { onSelectHubTab(8) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Meta Muse Audit") }
+                OutlinedButton(onClick = { onNavigateRoute(ROUTE_WEB3_BROWSER_DRIVE) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Browser & Drive") }
+                OutlinedButton(onClick = { onNavigateRoute(ROUTE_SUNO) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Suno 44") }
+                OutlinedButton(onClick = { onNavigateRoute(ROUTE_AI_STUDIO) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("AI Studio") }
+                OutlinedButton(onClick = { onNavigateRoute(ROUTE_FINANCE_DEPT) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Finance Dept") }
+            }
         }
 
         items(sections.chunked(2)) { pair ->
