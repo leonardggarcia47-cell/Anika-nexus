@@ -115,9 +115,17 @@ import com.example.domain.SharedBuilderIdentity
 import com.example.domain.StructuredValidationResult
 import com.example.domain.ToolCallStatus
 import com.example.domain.ToolExecutionLogEntry
+import com.example.domain.AssetLicensingRights
+import com.example.domain.AssetPhotoRef
+import com.example.domain.PhysicalAssetForgeEngine
+import com.example.domain.PortfolioAssetClass
+import com.example.domain.SpecimenVerificationStatus
 import com.example.domain.UniversalDevToolCenterEngine
+import com.example.domain.UniversalPortfolioAsset
 import com.example.domain.VersionDiffResult
 import com.example.domain.WorkshopLanguage
+import com.example.util.NexusAssetPortfolioSnapshot
+import com.example.util.NexusAssetPortfolioStore
 import com.example.network.AiToolkitBackendClient
 import com.example.network.RemoteToolkitContractSummary
 import com.example.ui.screens.GeminiFailoverHelper
@@ -216,6 +224,45 @@ data class ToolCenterUiActions(
     val onSaveToolkitBackendConfig: (String, String) -> Unit = { _, _ -> },
     val onClearToolkitApiKey: () -> Unit = {},
     val onTestToolkitBackendContract: () -> Unit = {}
+)
+
+data class PortfolioAssetFormInput(
+    val title: String,
+    val description: String,
+    val assetClass: PortfolioAssetClass,
+    val serialNumber: String,
+    val speciesOrMaterial: String,
+    val lengthMm: Double?,
+    val widthMm: Double?,
+    val heightMm: Double?,
+    val weightGrams: Double?,
+    val weightCarats: Double?,
+    val identifyingCharacteristics: String,
+    val ownerName: String,
+    val ownerWallet: String,
+    val acquisitionHistory: String,
+    val originRegion: String,
+    val originComplianceNote: String,
+    val custodyLocation: String,
+    val custodyStatus: String,
+    val ownerDeclaredValuationUsd: Double?,
+    val initialPhotoUri: String = "",
+    val initialPhotoCaption: String = ""
+)
+
+data class AssetPortfolioUiActions(
+    val onRegisterAsset: (PortfolioAssetFormInput) -> Unit = {},
+    val onUpdateAsset: (String, PortfolioAssetFormInput) -> Unit = { _, _ -> },
+    val onAttachPhoto: (String, String, String) -> Unit = { _, _, _ -> },
+    val onAddGemologicalReport: (String, String, String, String, String, String, SpecimenVerificationStatus) -> Unit = { _, _, _, _, _, _, _ -> },
+    val onRecordIndependentAppraisal: (String, Double, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    val onAddProvenanceRecord: (String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _ -> },
+    val onUpdateLicensing: (String, AssetLicensingRights) -> Unit = { _, _ -> },
+    val onStageNftMint: (String, String, String, String, Boolean, Boolean) -> Unit = { _, _, _, _, _, _ -> },
+    val onConfirmNftReceipt: (String, String, String, String) -> Unit = { _, _, _, _ -> },
+    val onExecuteLegalTransfer: (String, String, String, String, String, String, Boolean, Boolean, String) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    val onImportRoomAsset: (AssetEntity) -> Unit = {},
+    val onClearMessages: () -> Unit = {}
 )
 
 data class MainnetExecutionUiState(
@@ -335,7 +382,12 @@ data class MainnetExecutionUiState(
     val tcBackendContract: RemoteToolkitContractSummary? = null,
     val tcBusy: Boolean = false,
     val tcStatusMessage: String? = null,
-    val tcErrorMessage: String? = null
+    val tcErrorMessage: String? = null,
+    // Universal Asset Portfolio & ANIKA Ocean Asset Forge (1:1:1 model)
+    val portfolioAssets: List<UniversalPortfolioAsset> = emptyList(),
+    val portfolioStatusMessage: String? = null,
+    val portfolioErrorMessage: String? = null,
+    val portfolioLoadedFromKeystore: Boolean = false
 )
 
 class MainnetExecutionViewModel(application: Application) : AndroidViewModel(application) {
@@ -346,6 +398,7 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
     private val opsStore = NexusOperationalStateStore(application)
     private val securityStore = NexusSecurityDatabaseStore(application)
     private val toolCenterStore = NexusToolCenterStore(application)
+    private val portfolioStore = NexusAssetPortfolioStore(application)
     private val localWallet = WalletManager(BaseNetworkEnvironment.BASE_MAINNET.primaryRpcUrl)
     private val bridgeRateLimiter = SlidingWindowRateLimiter(maxRequests = 30, windowMillis = 60_000L)
 
@@ -368,6 +421,7 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
         loadOperationalState()
         loadSecurityDatabaseState()
         loadToolCenterState()
+        loadAssetPortfolioState()
         loadKeystoreSignerPresence()
         recordMuseAudit(
             action = "ENGINE_INIT",
@@ -4063,6 +4117,333 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
                 }
             )
         }
+    }
+
+    // ==================== UNIVERSAL ASSET PORTFOLIO & OCEAN ASSET FORGE (1:1:1) ====================
+
+    fun buildAssetPortfolioActions(): AssetPortfolioUiActions = AssetPortfolioUiActions(
+        onRegisterAsset = ::registerPortfolioAsset,
+        onUpdateAsset = ::updatePortfolioAsset,
+        onAttachPhoto = ::attachPortfolioAssetPhoto,
+        onAddGemologicalReport = ::addPortfolioGemologicalReport,
+        onRecordIndependentAppraisal = ::recordPortfolioIndependentAppraisal,
+        onAddProvenanceRecord = ::addPortfolioProvenanceRecord,
+        onUpdateLicensing = ::updatePortfolioLicensing,
+        onStageNftMint = ::stagePortfolioNftMint,
+        onConfirmNftReceipt = ::confirmPortfolioNftReceipt,
+        onExecuteLegalTransfer = ::executePortfolioLegalTransfer,
+        onImportRoomAsset = ::importRoomAssetIntoPortfolio,
+        onClearMessages = { _state.update { it.copy(portfolioStatusMessage = null, portfolioErrorMessage = null) } }
+    )
+
+    private fun loadAssetPortfolioState() {
+        viewModelScope.launch(Dispatchers.IO) {
+            portfolioStore.load().onSuccess { snap ->
+                if (snap != null) {
+                    _state.update {
+                        it.copy(
+                            portfolioAssets = snap.assets,
+                            portfolioLoadedFromKeystore = true
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                Log.w("MainnetExecVM", "Portfolio keystore load warning: ${err.message}")
+            }
+        }
+    }
+
+    private fun persistAssetPortfolioState() {
+        val currentAssets = _state.value.portfolioAssets
+        viewModelScope.launch(Dispatchers.IO) {
+            portfolioStore.save(
+                NexusAssetPortfolioSnapshot(
+                    savedAtMillis = System.currentTimeMillis(),
+                    assets = currentAssets
+                )
+            ).onSuccess {
+                _state.update { it.copy(portfolioLoadedFromKeystore = true) }
+            }.onFailure { err ->
+                _state.update { it.copy(portfolioErrorMessage = "Encrypted save failed: ${err.message}") }
+            }
+        }
+    }
+
+    fun registerPortfolioAsset(form: PortfolioAssetFormInput) {
+        val now = System.currentTimeMillis()
+        val initialPhotos = if (form.initialPhotoUri.isNotBlank()) {
+            listOf(
+                AssetPhotoRef(
+                    uri = form.initialPhotoUri.trim(),
+                    caption = form.initialPhotoCaption.trim().ifBlank { "Primary specimen photograph" },
+                    sha256Digest = PhysicalAssetForgeEngine.sha256Hex("${form.initialPhotoUri}|$now"),
+                    addedAtMillis = now
+                )
+            )
+        } else {
+            emptyList()
+        }
+        val res = PhysicalAssetForgeEngine.registerAsset(
+            existingAssets = _state.value.portfolioAssets,
+            title = form.title,
+            description = form.description,
+            assetClass = form.assetClass,
+            serialNumber = form.serialNumber,
+            speciesOrMaterial = form.speciesOrMaterial,
+            lengthMm = form.lengthMm,
+            widthMm = form.widthMm,
+            heightMm = form.heightMm,
+            weightGrams = form.weightGrams,
+            weightCarats = form.weightCarats,
+            identifyingCharacteristics = form.identifyingCharacteristics,
+            photoRefs = initialPhotos,
+            ownerName = form.ownerName,
+            ownerWallet = form.ownerWallet,
+            acquisitionHistory = form.acquisitionHistory,
+            originRegion = form.originRegion,
+            originComplianceNote = form.originComplianceNote,
+            custodyLocation = form.custodyLocation,
+            custodyStatus = form.custodyStatus,
+            ownerDeclaredValuationUsd = form.ownerDeclaredValuationUsd,
+            nowMillis = now
+        )
+        res.fold(
+            onSuccess = { created ->
+                _state.update {
+                    it.copy(
+                        portfolioAssets = listOf(created) + it.portfolioAssets,
+                        portfolioStatusMessage = "Registered 1:1:1 identity ${created.digitalIdentityId} (serial ${created.identitySpec.serialNumber}).",
+                        portfolioErrorMessage = null
+                    )
+                }
+                persistAssetPortfolioState()
+                recordMuseAudit(
+                    action = "OCEAN_FORGE_REGISTER",
+                    classification = "IMPLEMENTED",
+                    summary = "Registered ${created.assetClass.label} '${created.title}' (${created.digitalIdentityId}, serial=${created.identitySpec.serialNumber})."
+                )
+            },
+            onFailure = { err ->
+                _state.update { it.copy(portfolioErrorMessage = err.message ?: "Failed to register asset.") }
+            }
+        )
+    }
+
+    fun updatePortfolioAsset(digitalIdentityId: String, form: PortfolioAssetFormInput) {
+        val current = _state.value.portfolioAssets.firstOrNull { it.digitalIdentityId == digitalIdentityId } ?: return
+        PhysicalAssetForgeEngine.updateAsset(
+            existingAssets = _state.value.portfolioAssets,
+            current = current,
+            title = form.title,
+            description = form.description,
+            assetClass = form.assetClass,
+            serialNumber = form.serialNumber,
+            speciesOrMaterial = form.speciesOrMaterial,
+            lengthMm = form.lengthMm,
+            widthMm = form.widthMm,
+            heightMm = form.heightMm,
+            weightGrams = form.weightGrams,
+            weightCarats = form.weightCarats,
+            identifyingCharacteristics = form.identifyingCharacteristics,
+            originRegion = form.originRegion,
+            originComplianceNote = form.originComplianceNote,
+            custodyLocation = form.custodyLocation,
+            custodyStatus = form.custodyStatus,
+            acquisitionHistory = form.acquisitionHistory,
+            ownerDeclaredValuationUsd = form.ownerDeclaredValuationUsd
+        ).fold(
+            onSuccess = { updated ->
+                replacePortfolioAsset(updated, "Updated ${updated.digitalIdentityId} to revision #${updated.revisionCount}.")
+                recordMuseAudit("OCEAN_FORGE_UPDATE", "IMPLEMENTED", "Updated ${updated.digitalIdentityId} rev #${updated.revisionCount}.")
+            },
+            onFailure = { err -> _state.update { it.copy(portfolioErrorMessage = err.message ?: "Update failed.") } }
+        )
+    }
+
+    fun attachPortfolioAssetPhoto(digitalIdentityId: String, uri: String, caption: String) {
+        val current = _state.value.portfolioAssets.firstOrNull { it.digitalIdentityId == digitalIdentityId } ?: return
+        PhysicalAssetForgeEngine.attachPhoto(current, uri, caption).fold(
+            onSuccess = { updated ->
+                replacePortfolioAsset(updated, "Attached photograph to ${updated.digitalIdentityId} (${updated.identitySpec.photoRefs.size} total).")
+                recordMuseAudit("OCEAN_FORGE_PHOTO", "IMPLEMENTED", "Attached photo to ${updated.digitalIdentityId}.")
+            },
+            onFailure = { err -> _state.update { it.copy(portfolioErrorMessage = err.message) } }
+        )
+    }
+
+    fun addPortfolioGemologicalReport(
+        digitalIdentityId: String,
+        labName: String,
+        reportNumber: String,
+        examinerName: String,
+        examDateIso: String,
+        resultSummary: String,
+        newStatus: SpecimenVerificationStatus
+    ) {
+        val current = _state.value.portfolioAssets.firstOrNull { it.digitalIdentityId == digitalIdentityId } ?: return
+        PhysicalAssetForgeEngine.addGemologicalReport(
+            current = current,
+            labName = labName,
+            reportNumber = reportNumber,
+            examinerName = examinerName,
+            examDateIso = examDateIso,
+            resultSummary = resultSummary,
+            newStatus = newStatus
+        ).fold(
+            onSuccess = { updated ->
+                replacePortfolioAsset(updated, "Recorded report $labName #$reportNumber · status=${updated.verificationStatus.label}.")
+                recordMuseAudit("OCEAN_FORGE_AUTH_REPORT", "IMPLEMENTED", "Added report $labName #$reportNumber to ${updated.digitalIdentityId}.")
+            },
+            onFailure = { err -> _state.update { it.copy(portfolioErrorMessage = err.message) } }
+        )
+    }
+
+    fun recordPortfolioIndependentAppraisal(
+        digitalIdentityId: String,
+        appraisedUsd: Double,
+        appraiserName: String,
+        appraisalDateIso: String,
+        notes: String
+    ) {
+        val current = _state.value.portfolioAssets.firstOrNull { it.digitalIdentityId == digitalIdentityId } ?: return
+        PhysicalAssetForgeEngine.recordIndependentAppraisal(current, appraisedUsd, appraiserName, appraisalDateIso, notes).fold(
+            onSuccess = { updated ->
+                replacePortfolioAsset(updated, "Saved independent appraisal for ${updated.digitalIdentityId} (kept separate from owner-declared value).")
+                recordMuseAudit("OCEAN_FORGE_APPRAISAL", "IMPLEMENTED", "Recorded independent appraisal for ${updated.digitalIdentityId} by $appraiserName.")
+            },
+            onFailure = { err -> _state.update { it.copy(portfolioErrorMessage = err.message) } }
+        )
+    }
+
+    fun addPortfolioProvenanceRecord(
+        digitalIdentityId: String,
+        eventType: String,
+        custodyLocation: String,
+        legalAgreementRef: String,
+        notes: String,
+        researchRecordRef: String
+    ) {
+        val current = _state.value.portfolioAssets.firstOrNull { it.digitalIdentityId == digitalIdentityId } ?: return
+        PhysicalAssetForgeEngine.addProvenanceRecord(current, eventType, custodyLocation, legalAgreementRef, notes, researchRecordRef).fold(
+            onSuccess = { updated ->
+                replacePortfolioAsset(updated, "Appended SHA-256 provenance entry to ${updated.digitalIdentityId}.")
+                recordMuseAudit("OCEAN_FORGE_PROVENANCE", "IMPLEMENTED", "Appended provenance entry to ${updated.digitalIdentityId}.")
+            },
+            onFailure = { err -> _state.update { it.copy(portfolioErrorMessage = err.message) } }
+        )
+    }
+
+    fun updatePortfolioLicensing(digitalIdentityId: String, newRights: AssetLicensingRights) {
+        val current = _state.value.portfolioAssets.firstOrNull { it.digitalIdentityId == digitalIdentityId } ?: return
+        val updated = PhysicalAssetForgeEngine.updateLicensingRights(current, newRights)
+        replacePortfolioAsset(updated, "Saved independent licensing rights for ${updated.digitalIdentityId}.")
+        recordMuseAudit("OCEAN_FORGE_LICENSE", "IMPLEMENTED", "Updated 4 licensing scopes on ${updated.digitalIdentityId}.")
+    }
+
+    fun stagePortfolioNftMint(
+        digitalIdentityId: String,
+        contractAddress: String,
+        mintFeeWei: String,
+        legalAgreementRef: String,
+        legalAck: Boolean,
+        ownerAuth: Boolean
+    ) {
+        val current = _state.value.portfolioAssets.firstOrNull { it.digitalIdentityId == digitalIdentityId } ?: return
+        PhysicalAssetForgeEngine.stageOneToOneNftMint(
+            current = current,
+            contractAddress = contractAddress,
+            mintFeeWei = mintFeeWei,
+            legalAgreementRef = legalAgreementRef,
+            legalAgreementAcknowledged = legalAck,
+            ownerAuthorized = ownerAuth
+        ).fold(
+            onSuccess = { updated ->
+                replacePortfolioAsset(updated, "Staged 1:1 ERC-721 mint on Base (8453) for ${updated.digitalIdentityId}. Awaiting wallet signature.")
+                recordMuseAudit("OCEAN_FORGE_MINT_STAGE", "IMPLEMENTED", "Staged 1:1 Base NFT mint for ${updated.digitalIdentityId} (agreement=$legalAgreementRef).")
+            },
+            onFailure = { err -> _state.update { it.copy(portfolioErrorMessage = err.message) } }
+        )
+    }
+
+    fun confirmPortfolioNftReceipt(
+        digitalIdentityId: String,
+        tokenId: String,
+        contractAddress: String,
+        txHash: String
+    ) {
+        val current = _state.value.portfolioAssets.firstOrNull { it.digitalIdentityId == digitalIdentityId } ?: return
+        PhysicalAssetForgeEngine.confirmMintedNftReceipt(current, tokenId, contractAddress, txHash).fold(
+            onSuccess = { updated ->
+                replacePortfolioAsset(updated, "Verified 1:1 NFT #$tokenId linked to ${updated.digitalIdentityId}.")
+                recordMuseAudit("OCEAN_FORGE_MINT_VERIFY", "IMPLEMENTED", "Confirmed Base 8453 NFT #$tokenId tx=$txHash for ${updated.digitalIdentityId}.")
+            },
+            onFailure = { err -> _state.update { it.copy(portfolioErrorMessage = err.message) } }
+        )
+    }
+
+    fun executePortfolioLegalTransfer(
+        digitalIdentityId: String,
+        newOwnerName: String,
+        newOwnerWallet: String,
+        newCustodyLocation: String,
+        legalAgreementRef: String,
+        transferNote: String,
+        legalAck: Boolean,
+        ownerAuth: Boolean,
+        onChainTxHash: String
+    ) {
+        val current = _state.value.portfolioAssets.firstOrNull { it.digitalIdentityId == digitalIdentityId } ?: return
+        PhysicalAssetForgeEngine.executeLegalOwnershipTransfer(
+            current = current,
+            newOwnerName = newOwnerName,
+            newOwnerWallet = newOwnerWallet,
+            newCustodyLocation = newCustodyLocation,
+            legalAgreementRef = legalAgreementRef,
+            transferNote = transferNote,
+            legalAgreementAcknowledged = legalAck,
+            ownerAuthorized = ownerAuth,
+            onChainTransferTxHash = onChainTxHash
+        ).fold(
+            onSuccess = { updated ->
+                replacePortfolioAsset(updated, "Recorded legal transfer of ${updated.digitalIdentityId} to ${updated.ownerName} (agreement $legalAgreementRef).")
+                recordMuseAudit("OCEAN_FORGE_TRANSFER", "IMPLEMENTED", "Legal ownership transferred for ${updated.digitalIdentityId} -> ${updated.ownerName} under '$legalAgreementRef'.")
+            },
+            onFailure = { err -> _state.update { it.copy(portfolioErrorMessage = err.message) } }
+        )
+    }
+
+    fun importRoomAssetIntoPortfolio(entity: AssetEntity) {
+        PhysicalAssetForgeEngine.fromRoomAssetEntity(
+            entity = entity,
+            existingAssets = _state.value.portfolioAssets,
+            defaultOwnerWallet = _state.value.activeWalletAddress
+        ).fold(
+            onSuccess = { created ->
+                _state.update {
+                    it.copy(
+                        portfolioAssets = listOf(created) + it.portfolioAssets,
+                        portfolioStatusMessage = "Imported '${entity.title}' as 1:1:1 portfolio entry ${created.digitalIdentityId}.",
+                        portfolioErrorMessage = null
+                    )
+                }
+                persistAssetPortfolioState()
+                recordMuseAudit("OCEAN_FORGE_IMPORT_IP", "IMPLEMENTED", "Imported Room asset #${entity.id} ('${entity.title}') as ${created.digitalIdentityId}.")
+            },
+            onFailure = { err -> _state.update { it.copy(portfolioErrorMessage = err.message) } }
+        )
+    }
+
+    private fun replacePortfolioAsset(updated: UniversalPortfolioAsset, message: String) {
+        _state.update { cur ->
+            cur.copy(
+                portfolioAssets = cur.portfolioAssets.map {
+                    if (it.digitalIdentityId == updated.digitalIdentityId) updated else it
+                },
+                portfolioStatusMessage = message,
+                portfolioErrorMessage = null
+            )
+        }
+        persistAssetPortfolioState()
     }
 
     override fun onCleared() {

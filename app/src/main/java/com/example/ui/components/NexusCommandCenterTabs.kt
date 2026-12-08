@@ -113,7 +113,23 @@ fun MasterCommandCenterTab(
             "tab:9"
         ),
         CommandCenterSectionTile(13, "13. Reports", "$confirmedTxCount tx ok", "$pendingTxCount pending", "LIVE", "tab:8"),
-        CommandCenterSectionTile(14, "14. Audit History", "${state.museAuditTrail.size} chained", if (state.museAuditChainValid) "SHA-256 OK" else "TAMPERED", "IMMUTABLE", "tab:8")
+        CommandCenterSectionTile(14, "14. Audit History", "${state.museAuditTrail.size} chained", if (state.museAuditChainValid) "SHA-256 OK" else "TAMPERED", "IMMUTABLE", "tab:8"),
+        CommandCenterSectionTile(
+            15,
+            "15. Asset Portfolio",
+            "${state.portfolioAssets.size} registered",
+            "${state.portfolioAssets.count { it.nftLink.status == com.example.domain.NftLinkStatus.MINTED_VERIFIED || it.nftLink.status == com.example.domain.NftLinkStatus.TRANSFERRED }} 1:1 NFTs",
+            "1:1:1",
+            "tab:11"
+        ),
+        CommandCenterSectionTile(
+            16,
+            "16. Tool Center",
+            "${com.example.domain.UniversalDevToolCenterEngine.TOOL_REGISTRY.size} tools",
+            "${state.tcToolLogs.size} logs · Gemini",
+            "SHARED",
+            "tab:10"
+        )
     )
 
     val liveReport = NexusSecurityAndAgentEngine.buildLiveImplementationReport(
@@ -133,7 +149,7 @@ fun MasterCommandCenterTab(
         item {
             SectionHeader(
                 title = "MASTER OPERATIONS COMMAND CENTER",
-                subtitle = "14 Unified Systems · Base Mainnet 8453 · Live Backend Telemetry",
+                subtitle = "16 Unified Systems · Base Mainnet 8453 · Live Backend Telemetry",
                 trailing = {
                     OutlinedButton(
                         onClick = onRefreshMainnet,

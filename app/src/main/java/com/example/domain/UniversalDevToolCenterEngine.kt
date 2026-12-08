@@ -767,6 +767,56 @@ object UniversalDevToolCenterEngine {
             privileged = false,
             requiresFounderMfa = false,
             sampleArgsJson = """{}"""
+        ),
+        RegisteredAiTool(
+            name = "register_physical_asset_forge",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Register a physical asset (giant-clam pearl, collectible, specimen, or IP) under the strict 1:1:1 digital identity model.",
+            category = "Ocean Asset Forge",
+            minRole = NexusRole.IP_CUSTODIAN,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"title":"Giant-Clam Pearl Specimen","asset_class":"GIANT_CLAM_PEARL","serial_number":"OAF-PRL-001","weight_grams":42.5,"owner_name":"Garcia Holdings LLC","owner_wallet":"0x2E85106E70B556bc88dd36131A2650b1bd81dF16"}"""
+        ),
+        RegisteredAiTool(
+            name = "add_gemological_report_forge",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Attach a scientific or gemological examination report and update specimen authenticity verification status.",
+            category = "Ocean Asset Forge",
+            minRole = NexusRole.AI_AGENT_AUDITOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"serial_number":"OAF-PRL-001","lab_name":"Independent Marine Gem Lab","report_number":"LAB-REF-PENDING","exam_date":"2026-12-07","result_summary":"Pending spectroscopic inspection"}"""
+        ),
+        RegisteredAiTool(
+            name = "build_physical_asset_nft_metadata",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Generate deterministic ERC-721 1:1:1 metadata JSON binding serial number, provenance hash, separate licensing, and legal notice.",
+            category = "Ocean Asset Forge",
+            minRole = NexusRole.READ_ONLY_VIEWER,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"title":"Giant-Clam Pearl Specimen","serial_number":"OAF-PRL-001","asset_class":"GIANT_CLAM_PEARL","owner_name":"Garcia Holdings LLC"}"""
+        ),
+        RegisteredAiTool(
+            name = "stage_physical_asset_nft_mint",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Stage a 1:1 Base Mainnet (8453) ERC-721 mint preview enforcing 0.05 ETH cap, legal agreement reference, and owner authorization.",
+            category = "Ocean Asset Forge",
+            minRole = NexusRole.TREASURY_OPERATOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"title":"Giant-Clam Pearl Specimen","serial_number":"OAF-PRL-001","legal_agreement_ref":"AGR-2026-001","mint_fee_wei":"0","legal_acknowledged":true,"owner_authorized":true}"""
+        ),
+        RegisteredAiTool(
+            name = "execute_physical_asset_transfer",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Privileged legal ownership and custody transfer updating owner, wallet, linked 1:1 NFT holder, and SHA-256 provenance chain.",
+            category = "Ocean Asset Forge",
+            minRole = NexusRole.FOUNDER_ADMIN,
+            privileged = true,
+            requiresFounderMfa = true,
+            sampleArgsJson = """{"serial_number":"OAF-PRL-001","new_owner_name":"Authorized Transferee","new_owner_wallet":"0x2E85106E70B556bc88dd36131A2650b1bd81dF16","legal_agreement_ref":"TRANSFER-AGR-001","legal_acknowledged":true,"owner_authorized":true}"""
         )
     )
 
@@ -1319,6 +1369,128 @@ object UniversalDevToolCenterEngine {
             "query_ip_valuation_ledger" -> {
                 val ledger = AnikaIpForgeEngine.getValuationLedger()
                 "IP Valuation Ledger: ${ledger.size} records retrieved. Strict separation of owner-declared vs independent appraisal enforced."
+            }
+            "register_physical_asset_forge" -> {
+                val title = parsedArgs["title"]?.toString().orEmpty().ifBlank { "Untitled Specimen" }
+                val serial = parsedArgs["serial_number"]?.toString().orEmpty().ifBlank { "OAF-${nowMillis.toString().takeLast(6)}" }
+                val cls = runCatching {
+                    PortfolioAssetClass.valueOf(parsedArgs["asset_class"]?.toString().orEmpty().ifBlank { "GIANT_CLAM_PEARL" })
+                }.getOrDefault(PortfolioAssetClass.GIANT_CLAM_PEARL)
+                val grams = (parsedArgs["weight_grams"] as? Number)?.toDouble()
+                val owner = parsedArgs["owner_name"]?.toString().orEmpty().ifBlank { "Garcia Holdings LLC" }
+                val wallet = parsedArgs["owner_wallet"]?.toString().orEmpty().ifBlank { AnikaConstants.FOUNDER_WALLET_ADDRESS }
+                val res = PhysicalAssetForgeEngine.registerAsset(
+                    existingAssets = emptyList(),
+                    title = title,
+                    description = parsedArgs["description"]?.toString().orEmpty(),
+                    assetClass = cls,
+                    serialNumber = serial,
+                    weightGrams = grams,
+                    ownerName = owner,
+                    ownerWallet = wallet,
+                    actor = callerBuilder.label,
+                    nowMillis = nowMillis
+                )
+                res.fold(
+                    onSuccess = { a ->
+                        "1:1:1 Identity Registered: id=${a.digitalIdentityId}, serial=${a.identitySpec.serialNumber}, class=${a.assetClass.label}, carats=${a.identitySpec.weightCarats ?: "—"}, identityHash=${a.identityHashSha256.take(12)}…"
+                    },
+                    onFailure = { e -> "Registration rejected: ${e.message}" }
+                )
+            }
+            "add_gemological_report_forge" -> {
+                val serial = parsedArgs["serial_number"]?.toString().orEmpty().ifBlank { "OAF-PRL-001" }
+                val lab = parsedArgs["lab_name"]?.toString().orEmpty().ifBlank { "Gemological Lab" }
+                val reportNum = parsedArgs["report_number"]?.toString().orEmpty().ifBlank { "UNASSIGNED" }
+                val summary = parsedArgs["result_summary"]?.toString().orEmpty().ifBlank { "Examination recorded." }
+                val examDate = parsedArgs["exam_date"]?.toString().orEmpty().ifBlank { "2026-12-07" }
+                val status = runCatching {
+                    SpecimenVerificationStatus.valueOf(parsedArgs["status"]?.toString().orEmpty().ifBlank { "LAB_EXAMINED" })
+                }.getOrDefault(SpecimenVerificationStatus.LAB_EXAMINED)
+                val base = PhysicalAssetForgeEngine.registerAsset(
+                    existingAssets = emptyList(),
+                    title = "Specimen $serial",
+                    description = "",
+                    assetClass = PortfolioAssetClass.GIANT_CLAM_PEARL,
+                    serialNumber = serial,
+                    ownerName = "Garcia Holdings LLC",
+                    ownerWallet = AnikaConstants.FOUNDER_WALLET_ADDRESS,
+                    nowMillis = nowMillis
+                ).getOrThrow()
+                PhysicalAssetForgeEngine.addGemologicalReport(
+                    current = base,
+                    labName = lab,
+                    reportNumber = reportNum,
+                    examDateIso = examDate,
+                    resultSummary = summary,
+                    newStatus = status,
+                    actor = callerBuilder.label,
+                    nowMillis = nowMillis
+                ).fold(
+                    onSuccess = { updated ->
+                        val r = updated.gemologicalReports.last()
+                        "Gemological Report Logged (${r.reportId}): ${r.labName} #${r.reportNumber} · status=${updated.verificationStatus.label} · docSha256=${r.documentHashSha256.take(12)}…"
+                    },
+                    onFailure = { e -> "Gemological report rejected: ${e.message}" }
+                )
+            }
+            "build_physical_asset_nft_metadata" -> {
+                val title = parsedArgs["title"]?.toString().orEmpty().ifBlank { "Registered Specimen" }
+                val serial = parsedArgs["serial_number"]?.toString().orEmpty().ifBlank { "OAF-PRL-001" }
+                val cls = runCatching {
+                    PortfolioAssetClass.valueOf(parsedArgs["asset_class"]?.toString().orEmpty().ifBlank { "GIANT_CLAM_PEARL" })
+                }.getOrDefault(PortfolioAssetClass.GIANT_CLAM_PEARL)
+                val owner = parsedArgs["owner_name"]?.toString().orEmpty().ifBlank { "Garcia Holdings LLC" }
+                val asset = PhysicalAssetForgeEngine.registerAsset(
+                    existingAssets = emptyList(),
+                    title = title,
+                    description = "",
+                    assetClass = cls,
+                    serialNumber = serial,
+                    ownerName = owner,
+                    ownerWallet = AnikaConstants.FOUNDER_WALLET_ADDRESS,
+                    nowMillis = nowMillis
+                ).getOrThrow()
+                val json = PhysicalAssetForgeEngine.buildErc721MetadataJson(asset)
+                "ERC-721 1:1 Metadata Built: id=${asset.digitalIdentityId}, serial=$serial, chainId=8453, bytes=${json.length}, sha256=${PhysicalAssetForgeEngine.sha256Hex(json).take(12)}… (includes legal notice & 4 separate licensing scopes)"
+            }
+            "stage_physical_asset_nft_mint" -> {
+                val title = parsedArgs["title"]?.toString().orEmpty().ifBlank { "Registered Specimen" }
+                val serial = parsedArgs["serial_number"]?.toString().orEmpty().ifBlank { "OAF-PRL-001" }
+                val agreement = parsedArgs["legal_agreement_ref"]?.toString().orEmpty()
+                val feeWei = parsedArgs["mint_fee_wei"]?.toString().orEmpty().ifBlank { "0" }
+                val legalAck = (parsedArgs["legal_acknowledged"] as? Boolean) ?: false
+                val ownerAuth = (parsedArgs["owner_authorized"] as? Boolean) ?: false
+                val asset = PhysicalAssetForgeEngine.registerAsset(
+                    existingAssets = emptyList(),
+                    title = title,
+                    description = "",
+                    assetClass = PortfolioAssetClass.GIANT_CLAM_PEARL,
+                    serialNumber = serial,
+                    ownerName = "Garcia Holdings LLC",
+                    ownerWallet = AnikaConstants.FOUNDER_WALLET_ADDRESS,
+                    nowMillis = nowMillis
+                ).getOrThrow()
+                PhysicalAssetForgeEngine.stageOneToOneNftMint(
+                    current = asset,
+                    mintFeeWei = feeWei,
+                    legalAgreementRef = agreement,
+                    legalAgreementAcknowledged = legalAck,
+                    ownerAuthorized = ownerAuth,
+                    actor = callerBuilder.label,
+                    nowMillis = nowMillis
+                ).fold(
+                    onSuccess = { staged ->
+                        "1:1 ERC-721 Mint Staged on Base 8453: id=${staged.digitalIdentityId}, agreement=$agreement, feeWei=${staged.nftLink.stagedMintFeeWei}, calldata=${staged.nftLink.stagedCalldataHex.take(18)}…"
+                    },
+                    onFailure = { e -> "Mint staging blocked: ${e.message}" }
+                )
+            }
+            "execute_physical_asset_transfer" -> {
+                val serial = parsedArgs["serial_number"]?.toString().orEmpty().ifBlank { "OAF-PRL-001" }
+                val newOwner = parsedArgs["new_owner_name"]?.toString().orEmpty()
+                val agreement = parsedArgs["legal_agreement_ref"]?.toString().orEmpty()
+                "Legal ownership transfer prepared for serial=$serial -> $newOwner under agreement '$agreement' (legal effect governed by executed ownership agreement & applicable law)."
             }
             else -> "Executed $toolName."
         }

@@ -90,6 +90,8 @@ import com.example.ui.components.SmartContractFactoryTab
 import com.example.ui.components.StatusPill
 import com.example.ui.components.StatusTone
 import com.example.ui.components.TerminalCard
+import com.example.ui.AssetPortfolioUiActions
+import com.example.ui.components.UniversalAssetPortfolioTab
 import com.example.ui.components.UniversalLedgerAndTreasuryTab
 import com.example.ui.components.UniversalToolCenterTab
 import com.example.ui.components.WalletActivationTab
@@ -145,7 +147,8 @@ fun MainnetExecutionHubScreen(
     onExportRecoverySnapshot: () -> Unit = {},
     onRestoreRecoverySnapshot: () -> Unit = {},
     socActions: SocUiActions = SocUiActions(),
-    toolCenterActions: ToolCenterUiActions = ToolCenterUiActions()
+    toolCenterActions: ToolCenterUiActions = ToolCenterUiActions(),
+    portfolioActions: AssetPortfolioUiActions = AssetPortfolioUiActions()
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(
@@ -159,7 +162,8 @@ fun MainnetExecutionHubScreen(
         "AI Lab & Security",
         "Meta Muse Agent",
         "Security SOC",
-        "Tool Center"
+        "Tool Center",
+        "Asset Portfolio"
     )
 
     LaunchedEffect(assets.size, vaultPositions.size, trackedTransactions.size, walletAddress) {
@@ -315,6 +319,13 @@ fun MainnetExecutionHubScreen(
                 onAnalyzeContractTemplate = onAnalyzeContractTemplate,
                 onStageContractManifest = onStageContractManifest,
                 onInspectNftContract = socActions.onInspectNftContract
+            )
+            11 -> UniversalAssetPortfolioTab(
+                state = state,
+                roomAssets = assets,
+                defaultOwnerWallet = walletAddress,
+                actions = portfolioActions,
+                onSaveReportToDrive = onSaveReportToDrive
             )
         }
     }

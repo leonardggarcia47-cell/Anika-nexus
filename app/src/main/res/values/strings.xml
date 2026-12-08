@@ -77,4 +77,6 @@
     <string name="super_build_cd">Open ANIKA Meta Muse Super Build Hub</string>
     <string name="revenue_engine_title">REVENUE ENGINE v1.0</string>
     <string name="revenue_engine_cd">Open ANIKA Revenue Generation Engine and AI Business Automation</string>
+    <string name="asset_portfolio_title">UNIVERSAL ASSET PORTFOLIO</string>
+    <string name="asset_portfolio_subtitle">ANIKA Ocean Asset Forge · 1 Physical Asset → 1 Digital Identity → 1 ERC-721 NFT (Base 8453)</string>
 </resources>
