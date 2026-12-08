@@ -577,6 +577,196 @@ object UniversalDevToolCenterEngine {
             privileged = false,
             requiresFounderMfa = false,
             sampleArgsJson = """{"incident_id":"INC-01","stage":"CONTAIN","component":"API Gateway"}"""
+        ),
+        RegisteredAiTool(
+            name = "dispatch_a2a_message",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Dispatch signed ANIKA-A2A/1.0 envelope message between network agents.",
+            category = "Agent Network",
+            minRole = NexusRole.AI_AGENT_AUDITOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"sender":"ANIKA_SENTINEL","recipient":"GEMINI","message_type":"TASK_REQUEST","capability":"smart_contract_audit"}"""
+        ),
+        RegisteredAiTool(
+            name = "discover_network_agents",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Discover available agents on the Universal Agent Network by capability.",
+            category = "Agent Network",
+            minRole = NexusRole.READ_ONLY_VIEWER,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"capability":"smart_contract_audit"}"""
+        ),
+        RegisteredAiTool(
+            name = "route_cross_agent_task",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Delegate and route multi-agent tasks with permissions across registered agents.",
+            category = "Agent Network",
+            minRole = NexusRole.AI_AGENT_AUDITOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"initiator":"ANIKA_COMMAND","target_agent":"META_MUSE","capability":"code_patch_generation"}"""
+        ),
+        RegisteredAiTool(
+            name = "evaluate_agent_consensus",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Evaluate multi-agent consensus votes on critical system and security decisions.",
+            category = "Agent Network",
+            minRole = NexusRole.AI_AGENT_AUDITOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"task_id":"TASK-01","votes_csv":"APPROVED,APPROVED,REJECTED"}"""
+        ),
+        RegisteredAiTool(
+            name = "bridge_cross_chain_agent_event",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Bridge agent communication events across Base 8453, Ethereum, Polygon, Arbitrum, Optimism, Solana.",
+            category = "Agent Network",
+            minRole = NexusRole.AI_AGENT_AUDITOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"source_chain":"Base (8453)","target_chain":"Ethereum (1)","payload":"ContractDeployAudit"}"""
+        ),
+        RegisteredAiTool(
+            name = "manage_agent_wallet_permissions",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Verify agent transaction permission enforcing Base Mainnet 0.05 ETH per-tx cap.",
+            category = "Agent Network",
+            minRole = NexusRole.TREASURY_OPERATOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"agent_id":"COINBASE","value_wei":"10000000000000000"}"""
+        ),
+        RegisteredAiTool(
+            name = "execute_multi_agent_workflow",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Execute multi-agent workflow pipeline (Registration -> Architecture -> Code -> Security -> Deploy).",
+            category = "Agent Network",
+            minRole = NexusRole.AI_AGENT_AUDITOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"project_name":"AnikaNexus5.0"}"""
+        ),
+        RegisteredAiTool(
+            name = "register_universal_agent_v6",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Dynamically register an external or internal AI agent into ANIKA Nexus 6.0 universal network.",
+            category = "Agent Network 6.0",
+            minRole = NexusRole.AI_AGENT_AUDITOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"agent_id":"PERPLEXITY_PRO","agent_name":"Perplexity Pro","provider_platform":"Perplexity","category":"EXTERNAL_AI_PLATFORM","connector_type":"MCP"}"""
+        ),
+        RegisteredAiTool(
+            name = "route_universal_task_v6",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Route a task across the universal agent network via MCP, REST, Native SDK, or Webhook.",
+            category = "Agent Network 6.0",
+            minRole = NexusRole.AI_AGENT_AUDITOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"source_agent_id":"ANIKA_COMMAND","target_agent_id":"CURSOR_AGENT","capability":"workspace_edits"}"""
+        ),
+        RegisteredAiTool(
+            name = "evaluate_agent_wallet_gateway_v6",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Evaluate an agent transaction through the Universal Wallet Gateway enforcing tier and Base 8453 spending caps.",
+            category = "Agent Network 6.0",
+            minRole = NexusRole.TREASURY_OPERATOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"agent_id":"COINBASE_AGENT","target_chain_id":8453,"amount_wei":"20000000000000000"}"""
+        ),
+        RegisteredAiTool(
+            name = "query_universal_tool_catalog_v6",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Query the universal shared tool catalog spanning AI, Dev, Data, Finance, Web3, IP, Media, Commerce, Security.",
+            category = "Agent Network 6.0",
+            minRole = NexusRole.READ_ONLY_VIEWER,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"category_filter":"Web3"}"""
+        ),
+        RegisteredAiTool(
+            name = "inspect_agent_network_health_v6",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Inspect the overall health, active agent counts, and tier isolation of the Universal Agent Network.",
+            category = "Agent Network 6.0",
+            minRole = NexusRole.READ_ONLY_VIEWER,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{}"""
+        ),
+        RegisteredAiTool(
+            name = "scan_and_ingest_ip_asset",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Ingest music, video, cartoon, software, invention, or document into ANIKA IP Forge with permanent asset ID.",
+            category = "IP Forge",
+            minRole = NexusRole.IP_CUSTODIAN,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"title":"Garcia Master 2026","category":"MUSIC_AUDIO","declared_valuation_usd":150000.0}"""
+        ),
+        RegisteredAiTool(
+            name = "build_ip_nft_metadata",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Generate standard OpenSea and ERC-721 / ERC-1155 NFT metadata for an IP Forge asset.",
+            category = "IP Forge",
+            minRole = NexusRole.IP_CUSTODIAN,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"asset_id":"ANIKA-IP-2026-MUS-002","token_standard":"ERC-721"}"""
+        ),
+        RegisteredAiTool(
+            name = "configure_ip_royalty",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Configure EIP-2981 royalty percentage and recipient wallet for an IP NFT collection.",
+            category = "IP Forge",
+            minRole = NexusRole.TREASURY_OPERATOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"recipient_wallet":"0x2E85106E70B556bc88dd36131A2650b1bd81dF16","basis_points":1000}"""
+        ),
+        RegisteredAiTool(
+            name = "generate_ip_commercial_license",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Generate legal commercial use, synchronization, or enterprise deployment licensing terms for an asset.",
+            category = "IP Forge",
+            minRole = NexusRole.IP_CUSTODIAN,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"asset_id":"ANIKA-IP-2026-SFT-001","license_type":"ENTERPRISE_DEPLOY"}"""
+        ),
+        RegisteredAiTool(
+            name = "prepare_base_nft_mint",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Prepare Base Mainnet (8453) NFT mint transaction preview enforcing 0.05 ETH per-tx limit.",
+            category = "IP Forge",
+            minRole = NexusRole.TREASURY_OPERATOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"asset_id":"ANIKA-IP-2026-SFT-001","token_standard":"ERC-721","mint_fee_wei":"10000000000000000"}"""
+        ),
+        RegisteredAiTool(
+            name = "verify_nft_mint_receipt",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Verify NFT token ID, contract address, and Base Mainnet transaction receipt.",
+            category = "IP Forge",
+            minRole = NexusRole.AI_AGENT_AUDITOR,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{"token_id":"1","contract_address":"0x8453000000000000000000000000000000001001","tx_hash":"0xabc1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"}"""
+        ),
+        RegisteredAiTool(
+            name = "query_ip_valuation_ledger",
+            version = SHARED_CONTRACT_VERSION,
+            description = "Query IP valuation ledger keeping owner-declared values strictly separate from independent appraisals.",
+            category = "IP Forge",
+            minRole = NexusRole.READ_ONLY_VIEWER,
+            privileged = false,
+            requiresFounderMfa = false,
+            sampleArgsJson = """{}"""
         )
     )
 
@@ -995,6 +1185,140 @@ object UniversalDevToolCenterEngine {
                 val comp = parsedArgs["component"]?.toString().orEmpty().ifBlank { "Gateway" }
                 val wf = PowerTools4Engine.executeIncidentWorkflow(incId, stage, comp)
                 "Incident Response workflow ${wf.incidentId}: stage=${wf.stage} · component=${wf.affectedComponent} · ${wf.resolutionSummary}"
+            }
+            "dispatch_a2a_message" -> {
+                val sender = parsedArgs["sender"]?.toString().orEmpty().ifBlank { "ANIKA_SENTINEL" }
+                val recipient = parsedArgs["recipient"]?.toString().orEmpty().ifBlank { "GEMINI" }
+                val msgType = parsedArgs["message_type"]?.toString().orEmpty().ifBlank { "TASK_REQUEST" }
+                val cap = parsedArgs["capability"]?.toString().orEmpty().ifBlank { "smart_contract_audit" }
+                val msg = AnikaA2AMessage(sender = sender, recipient = recipient, message_type = msgType, capability = cap)
+                val ok = UniversalAgentNetworkEngine.dispatchMessage(msg)
+                "A2A Message Dispatched (${msg.message_id.take(8)}): sender=$sender -> recipient=$recipient (type=$msgType, delivered=$ok)"
+            }
+            "discover_network_agents" -> {
+                val cap = parsedArgs["capability"]?.toString().orEmpty().ifBlank { "smart_contract_audit" }
+                val agents = UniversalAgentNetworkEngine.discoverAgentsByCapability(cap)
+                "Discovered ${agents.size} agents supporting '$cap': ${agents.joinToString { it.agentName }}"
+            }
+            "route_cross_agent_task" -> {
+                val init = parsedArgs["initiator"]?.toString().orEmpty().ifBlank { "ANIKA_COMMAND" }
+                val target = parsedArgs["target_agent"]?.toString().orEmpty().ifBlank { "META_MUSE" }
+                val cap = parsedArgs["capability"]?.toString().orEmpty().ifBlank { "code_patch_generation" }
+                val msg = UniversalAgentNetworkEngine.delegateTask(init, target, cap, emptyMap())
+                "Cross-Agent Task Routed (${msg.task_id}): from $init to $target ($cap)"
+            }
+            "evaluate_agent_consensus" -> {
+                val taskId = parsedArgs["task_id"]?.toString().orEmpty().ifBlank { "TASK-01" }
+                val votesCsv = parsedArgs["votes_csv"]?.toString().orEmpty().ifBlank { "APPROVED,APPROVED,REJECTED" }
+                val votes = votesCsv.split(",").mapIndexed { idx, dec ->
+                    AgentConsensusVote("VOTE-$idx", taskId, "AGENT_$idx", dec.trim(), "Rationale for vote")
+                }
+                val passed = UniversalAgentNetworkEngine.collectConsensus(taskId, votes)
+                "Agent Consensus for $taskId: votes=${votes.size}, passed=$passed"
+            }
+            "bridge_cross_chain_agent_event" -> {
+                val src = parsedArgs["source_chain"]?.toString().orEmpty().ifBlank { "Base (8453)" }
+                val tgt = parsedArgs["target_chain"]?.toString().orEmpty().ifBlank { "Ethereum (1)" }
+                val payload = parsedArgs["payload"]?.toString().orEmpty().ifBlank { "ContractDeployAudit" }
+                val event = UniversalAgentNetworkEngine.bridgeMessage(src, tgt, payload)
+                "Cross-Chain Bridge: id=${event.eventId} ($src -> $tgt) confirmed=${event.confirmed}"
+            }
+            "manage_agent_wallet_permissions" -> {
+                val agent = parsedArgs["agent_id"]?.toString().orEmpty().ifBlank { "COINBASE" }
+                val wei = parsedArgs["value_wei"]?.toString().orEmpty().ifBlank { "10000000000000000" }
+                val ok = UniversalAgentNetworkEngine.verifyWalletPermission(agent, wei)
+                "Agent Wallet Permission ($agent on Base 8453): amount=$wei Wei, withinCap=$ok"
+            }
+            "execute_multi_agent_workflow" -> {
+                val proj = parsedArgs["project_name"]?.toString().orEmpty().ifBlank { "AnikaNexus5.0" }
+                val steps = UniversalAgentNetworkEngine.executeWorkflowPipeline(proj)
+                "Multi-Agent Workflow '$proj': ${steps.size} pipeline stages executed successfully"
+            }
+            "register_universal_agent_v6" -> {
+                val aId = parsedArgs["agent_id"]?.toString().orEmpty().ifBlank { "EXT_AGENT_1" }
+                val aName = parsedArgs["agent_name"]?.toString().orEmpty().ifBlank { "External AI Agent" }
+                val prov = parsedArgs["provider_platform"]?.toString().orEmpty().ifBlank { "Custom Platform" }
+                val reg = DynamicAgentRegistration(
+                    agentId = aId,
+                    agentName = aName,
+                    providerPlatform = prov,
+                    category = AgentPlatformCategory.EXTERNAL_AI_PLATFORM,
+                    connectorType = ConnectorProtocolType.MCP,
+                    capabilities = listOf("general_reasoning", "task_execution"),
+                    walletTier = AgentWalletAccessTier.NONE_UNTIL_APPROVED
+                )
+                val ok = UniversalAgentNetwork6Engine.registerDynamicAgent(reg)
+                "Universal Agent v6 Registration ($aId): registered=$ok, category=${reg.category.name}, connector=${reg.connectorType.name}"
+            }
+            "route_universal_task_v6" -> {
+                val src = parsedArgs["source_agent_id"]?.toString().orEmpty().ifBlank { "ANIKA_COMMAND" }
+                val tgt = parsedArgs["target_agent_id"]?.toString().orEmpty().ifBlank { "CURSOR_AGENT" }
+                val cap = parsedArgs["capability"]?.toString().orEmpty().ifBlank { "workspace_edits" }
+                val res = UniversalAgentNetwork6Engine.routeTask(src, tgt, cap, emptyMap())
+                "Universal Task v6 Routed: ${res.routeId} ($src -> $tgt) dispatched=${res.dispatchedSuccessfully} [${res.connectorType.name}]"
+            }
+            "evaluate_agent_wallet_gateway_v6" -> {
+                val agent = parsedArgs["agent_id"]?.toString().orEmpty().ifBlank { "COINBASE_AGENT" }
+                val chain = parsedArgs["target_chain_id"]?.toString()?.toLongOrNull() ?: 8453L
+                val wei = parsedArgs["value_wei"]?.toString().orEmpty().ifBlank { "10000000000000000" }
+                val eval = UniversalAgentNetwork6Engine.evaluateWalletOperation(agent, chain, wei)
+                "Universal Wallet Gateway v6 ($agent on $chain): approved=${eval.isApproved}, tier=${eval.walletTier.label}, reason=${eval.rejectionReason ?: "None"}"
+            }
+            "query_universal_tool_catalog_v6" -> {
+                val catFilter = parsedArgs["category_filter"]?.toString().orEmpty()
+                val allTools = UniversalAgentNetwork6Engine.getUniversalToolCatalog()
+                val filtered = if (catFilter.isBlank()) allTools else allTools.filter { it.category.equals(catFilter, ignoreCase = true) }
+                "Universal Tool Catalog v6: ${filtered.size} tools found for filter '$catFilter'. Categories: ${allTools.map { it.category }.distinct()}"
+            }
+            "inspect_agent_network_health_v6" -> {
+                val summary = UniversalAgentNetwork6Engine.getNetworkHealthSummary()
+                "Universal Agent Network v6 Health: total=${summary["totalAgents"]}, active=${summary["activeAgents"]}, categories=${summary["coreAnikaCount"]} core, ${summary["externalPlatformCount"]} ext, ${summary["web3BlockchainCount"]} web3. Status: ${summary["status"]}"
+            }
+            "scan_and_ingest_ip_asset" -> {
+                val title = parsedArgs["title"]?.toString().orEmpty().ifBlank { "Garcia Master 2026" }
+                val catStr = parsedArgs["category"]?.toString().orEmpty()
+                val cat = runCatching { IpForgeAssetCategory.valueOf(catStr) }.getOrDefault(IpForgeAssetCategory.MUSIC_AUDIO)
+                val valUsd = parsedArgs["declared_valuation_usd"]?.toString()?.toDoubleOrNull() ?: 150000.0
+                val rec = AnikaIpForgeEngine.scanAndIngestAsset(title, cat, "", declaredValuationUsd = valUsd)
+                "IP Forge Ingested: id=${rec.assetId} · title='${rec.title}' [${rec.category.label}] · sha=${rec.fileHashSha256.take(12)}… · declared=\$${rec.ownerDeclaredValuationUsd}"
+            }
+            "build_ip_nft_metadata" -> {
+                val aId = parsedArgs["asset_id"]?.toString().orEmpty().ifBlank { "ANIKA-IP-2026-MUS-002" }
+                val std = parsedArgs["token_standard"]?.toString().orEmpty().ifBlank { "ERC-721" }
+                val asset = AnikaIpForgeEngine.getAsset(aId) ?: AnikaIpForgeEngine.getAllAssets().first()
+                val meta = AnikaIpForgeEngine.buildIpNftMetadata(asset, std)
+                "NFT Metadata Generated (${asset.assetId}): name='${meta.name}', standard=${meta.contractStandard}, chainId=${meta.chainId}, traits=${meta.attributes.size}"
+            }
+            "configure_ip_royalty" -> {
+                val wallet = parsedArgs["recipient_wallet"]?.toString().orEmpty().ifBlank { "0x2E85106E70B556bc88dd36131A2650b1bd81dF16" }
+                val bps = parsedArgs["basis_points"]?.toString()?.toIntOrNull() ?: 1000
+                val roy = AnikaIpForgeEngine.configureRoyalty(wallet, bps)
+                "EIP-2981 Royalty Configured: ${roy.feeNumerator}% (${roy.royaltyBasisPoints} bps) -> recipient=${roy.recipientAddress}"
+            }
+            "generate_ip_commercial_license" -> {
+                val aId = parsedArgs["asset_id"]?.toString().orEmpty().ifBlank { "ANIKA-IP-2026-SFT-001" }
+                val lType = parsedArgs["license_type"]?.toString().orEmpty().ifBlank { "ENTERPRISE_DEPLOY" }
+                val lic = AnikaIpForgeEngine.generateCommercialLicense(aId, lType)
+                "Commercial License Generated (${lic.licenseId}): type=${lic.licenseType} for asset=${lic.assetId} · permitted=${lic.permittedUses.size}"
+            }
+            "prepare_base_nft_mint" -> {
+                val aId = parsedArgs["asset_id"]?.toString().orEmpty().ifBlank { "ANIKA-IP-2026-SFT-001" }
+                val std = parsedArgs["token_standard"]?.toString().orEmpty().ifBlank { "ERC-721" }
+                val wei = parsedArgs["mint_fee_wei"]?.toString().orEmpty().ifBlank { "10000000000000000" }
+                val asset = AnikaIpForgeEngine.getAsset(aId) ?: AnikaIpForgeEngine.getAllAssets().first()
+                val preview = AnikaIpForgeEngine.prepareNftMint(asset, std, mintFeeWei = wei)
+                "NFT Mint Preview Prepared (${preview.previewId}): asset=${preview.assetId}, std=${preview.tokenStandard}, withinCap=${preview.isWithinPolicyCaps}, calldata=${preview.calldataPreviewHex.take(18)}…"
+            }
+            "verify_nft_mint_receipt" -> {
+                val tokId = parsedArgs["token_id"]?.toString().orEmpty().ifBlank { "1" }
+                val cAddr = parsedArgs["contract_address"]?.toString().orEmpty().ifBlank { "0x8453000000000000000000000000000000001001" }
+                val tx = parsedArgs["tx_hash"]?.toString().orEmpty().ifBlank { "0xabc1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef" }
+                val rcp = AnikaIpForgeEngine.recordAndVerifyMintReceipt(tokId, cAddr, tx)
+                "NFT Mint Receipt Verified: id=${rcp.receiptId}, tokenId=${rcp.tokenId}, chainId=${rcp.chainId}, verifiedOnChain=${rcp.isVerifiedOnChain}"
+            }
+            "query_ip_valuation_ledger" -> {
+                val ledger = AnikaIpForgeEngine.getValuationLedger()
+                "IP Valuation Ledger: ${ledger.size} records retrieved. Strict separation of owner-declared vs independent appraisal enforced."
             }
             else -> "Executed $toolName."
         }

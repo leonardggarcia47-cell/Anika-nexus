@@ -33,10 +33,36 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun processWalletCallbackIntent(intent: Intent?) {
-        val data = intent?.data ?: return
-        if (data.scheme == "anikanexus" && data.host == "wallet-callback") {
+        val data = intent?.data
+        android.util.Log.i("CoinbaseWallet", "[MainActivity] processWalletCallbackIntent: uri='$data', action='${intent?.action}'")
+        if (data == null) {
+            val extraAddress = intent?.getStringExtra("address")
+                ?: intent?.getStringExtra("wallet_address")
+                ?: intent?.getStringExtra("account")
+            if (!extraAddress.isNullOrBlank()) {
+                android.util.Log.i("CoinbaseWallet", "[MainActivity] Extracted address from intent extras: '$extraAddress'")
+                anikaViewModel.handleCoinbaseCallbackAddress(extraAddress)
+            }
+            return
+        }
+
+        val scheme = data.scheme.orEmpty().lowercase()
+        val host = data.host.orEmpty().lowercase()
+        android.util.Log.i("CoinbaseWallet", "[MainActivity] Callback URI: scheme='$scheme', host='$host', path='${data.path}', query='${data.query}'")
+
+        if (scheme == "anikanexus" || scheme == "anikainc" || scheme == "coinbase" || scheme == "cbwallet") {
             val address = data.getQueryParameter("address")
-            anikaViewModel.handleCoinbaseCallbackAddress(address)
+                ?: data.getQueryParameter("account")
+                ?: data.getQueryParameter("wallet")
+                ?: data.getQueryParameter("target")
+                ?: data.lastPathSegment?.takeIf { it.startsWith("0x", ignoreCase = true) }
+
+            android.util.Log.i("CoinbaseWallet", "[MainActivity] Extracted wallet address: '$address'")
+            if (!address.isNullOrBlank()) {
+                anikaViewModel.handleCoinbaseCallbackAddress(address)
+            } else {
+                android.util.Log.w("CoinbaseWallet", "[MainActivity] Deep-link matched scheme '$scheme' but no wallet address parameter was found.")
+            }
         }
     }
 }

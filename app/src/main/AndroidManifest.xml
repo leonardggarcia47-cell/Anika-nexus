@@ -53,6 +53,9 @@
                 <data
                     android:scheme="anikanexus"
                     android:host="wallet-callback" />
+                <data
+                    android:scheme="anikainc"
+                    android:host="wallet-callback" />
             </intent-filter>
         </activity>
 

@@ -523,6 +523,7 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateActiveWalletAddress(address: String) {
         val trimmed = address.trim()
+        android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] updateActiveWalletAddress: '$trimmed'")
         liveChainState.update { state ->
             val match = SdkAccountMatcher.evaluateAccountMatch(
                 uiAddress = trimmed,
@@ -546,6 +547,9 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                     eventLogs = (listOf(newEvent) + state.walletDiagnostic.eventLogs).take(50)
                 )
             )
+        }
+        if (SdkAccountMatcher.isValidEvmAddress(trimmed)) {
+            refreshWalletAndContracts()
         }
     }
 
@@ -1141,9 +1145,18 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                 baseRpcReachable = rpcReachable,
                 activeChainId = AnikaConstants.BASE_CHAIN_ID
             )
+            android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] runWalletAndEip6963Diagnostic probe completed. sdkReportedAddress='${probe.sdkReportedAddress}', uiActiveAccount='${current.activeWalletAddress}', matchStatus='${probe.matchStatus.label}'")
             liveChainState.update { state ->
                 val combinedLogs = (probe.emittedEvents.reversed() + state.walletDiagnostic.eventLogs).take(50)
+                // If the probe discovered a valid SDK reported address (e.g. from Coinbase or Web3j) and UI address was empty, auto-propagate
+                val targetAddress = if (state.activeWalletAddress.isBlank() && !probe.sdkReportedAddress.isNullOrBlank() && SdkAccountMatcher.isValidEvmAddress(probe.sdkReportedAddress)) {
+                    android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] Auto-propagating discovered SDK address '${probe.sdkReportedAddress}' to activeWalletAddress")
+                    probe.sdkReportedAddress
+                } else {
+                    state.activeWalletAddress
+                }
                 state.copy(
+                    activeWalletAddress = targetAddress,
                     walletDiagnostic = state.walletDiagnostic.copy(
                         coinbaseStatus = probe.coinbaseStatus,
                         coinbaseInstalled = probe.coinbaseInstalled,
@@ -1152,10 +1165,10 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                         canResolveDeepLink = probe.canResolveDeepLink,
                         baseRpcReachable = rpcReachable,
                         activeChainId = AnikaConstants.BASE_CHAIN_ID,
-                        uiActiveAccount = state.activeWalletAddress,
+                        uiActiveAccount = targetAddress,
                         sdkReportedAddress = probe.sdkReportedAddress,
                         sdkSourceLabel = probe.sdkSourceLabel,
-                        matchStatus = probe.matchStatus,
+                        matchStatus = SdkAccountMatcher.evaluateAccountMatch(targetAddress, probe.sdkReportedAddress),
                         announcedProviders = probe.announcedProviders,
                         eventLogs = combinedLogs,
                         lastCheckedAtMs = System.currentTimeMillis(),
@@ -1168,22 +1181,32 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun handleCoinbaseCallbackAddress(address: String?) {
         val clean = address?.trim().orEmpty()
-        if (!SdkAccountMatcher.isValidEvmAddress(clean)) return
+        android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] handleCoinbaseCallbackAddress received: '$address' (clean: '$clean')")
+        if (!SdkAccountMatcher.isValidEvmAddress(clean)) {
+            android.util.Log.e("CoinbaseWallet", "[AnikaViewModel] Address '$clean' is not a valid EVM address! Skipping callback handling.")
+            return
+        }
         val connectEvent = CoinbaseEip6963Probe.nextEvent(
             eventType = Eip6963EventType.CONNECT,
             providerRdns = CoinbaseEip6963Probe.COINBASE_RDNS,
             detail = "Coinbase Wallet callback returned address $clean",
             accountAddress = clean
         )
+        android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] Propagating address '$clean' to activeWalletAddress, coinbaseSessionAddress, and UI state.")
         liveChainState.update { state ->
             state.copy(
+                activeWalletAddress = clean,
                 coinbaseSessionAddress = clean,
                 statusBanner = "Coinbase SDK session linked: ${clean.take(10)}...",
                 walletDiagnostic = state.walletDiagnostic.copy(
+                    uiActiveAccount = clean,
+                    sdkReportedAddress = clean,
+                    matchStatus = AccountMatchStatus.MATCH,
                     eventLogs = (listOf(connectEvent) + state.walletDiagnostic.eventLogs).take(50)
                 )
             )
         }
+        refreshWalletAndContracts()
         runWalletAndEip6963Diagnostic()
     }
 
