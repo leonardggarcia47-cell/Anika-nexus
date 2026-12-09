@@ -11,6 +11,9 @@ import com.example.ui.AnikaViewModel
 import com.example.ui.theme.AnikaNexusTheme
 import com.example.util.configureAppCheck
 
+import com.example.wallet.CoinbaseCallbackUriParser
+import com.example.wallet.WalletConnectionStateStore
+
 class MainActivity : ComponentActivity() {
     private val anikaViewModel: AnikaViewModel by viewModels()
 
@@ -36,32 +39,34 @@ class MainActivity : ComponentActivity() {
         val data = intent?.data
         android.util.Log.i("CoinbaseWallet", "[MainActivity] processWalletCallbackIntent: uri='$data', action='${intent?.action}'")
         if (data == null) {
-            val extraAddress = intent?.getStringExtra("address")
+            val rawExtra = intent?.getStringExtra("address")
                 ?: intent?.getStringExtra("wallet_address")
                 ?: intent?.getStringExtra("account")
-            if (!extraAddress.isNullOrBlank()) {
-                android.util.Log.i("CoinbaseWallet", "[MainActivity] Extracted address from intent extras: '$extraAddress'")
-                anikaViewModel.handleCoinbaseCallbackAddress(extraAddress)
+                ?: intent?.getStringExtra("selectedAddress")
+                ?: intent?.getStringExtra("cb_address")
+            val checksum = CoinbaseCallbackUriParser.extractFirstChecksumAddress(rawExtra)
+            if (checksum != null) {
+                android.util.Log.i("CoinbaseWallet", "[MainActivity] Extracted checksum address from intent extras: '$checksum'")
+                WalletConnectionStateStore.onCoinbaseCallbackConnected(checksum, applicationContext)
+                anikaViewModel.handleCoinbaseCallbackAddress(checksum)
             }
             return
         }
 
         val scheme = data.scheme.orEmpty().lowercase()
         val host = data.host.orEmpty().lowercase()
-        android.util.Log.i("CoinbaseWallet", "[MainActivity] Callback URI: scheme='$scheme', host='$host', path='${data.path}', query='${data.query}'")
+        android.util.Log.i("CoinbaseWallet", "[MainActivity] Callback URI: scheme='$scheme', host='$host', path='${data.path}'")
 
-        if (scheme == "anikanexus" || scheme == "anikainc" || scheme == "coinbase" || scheme == "cbwallet") {
-            val address = data.getQueryParameter("address")
-                ?: data.getQueryParameter("account")
-                ?: data.getQueryParameter("wallet")
-                ?: data.getQueryParameter("target")
-                ?: data.lastPathSegment?.takeIf { it.startsWith("0x", ignoreCase = true) }
-
-            android.util.Log.i("CoinbaseWallet", "[MainActivity] Extracted wallet address: '$address'")
+        if (CoinbaseCallbackUriParser.isSupportedCallbackScheme(scheme)) {
+            val address = CoinbaseCallbackUriParser.extractAddressFromUriString(data.toString())
+            android.util.Log.i("CoinbaseWallet", "[MainActivity] Extracted checksum wallet address: '$address'")
             if (!address.isNullOrBlank()) {
+                // Commit synchronously to the shared store BEFORE touching the lazy ViewModel so
+                // initial startup RPC/diagnostic coroutines observe the incoming address immediately.
+                WalletConnectionStateStore.onCoinbaseCallbackConnected(address, applicationContext)
                 anikaViewModel.handleCoinbaseCallbackAddress(address)
             } else {
-                android.util.Log.w("CoinbaseWallet", "[MainActivity] Deep-link matched scheme '$scheme' but no wallet address parameter was found.")
+                android.util.Log.w("CoinbaseWallet", "[MainActivity] Deep-link matched scheme '$scheme' but no valid 0x wallet address was found.")
             }
         }
     }

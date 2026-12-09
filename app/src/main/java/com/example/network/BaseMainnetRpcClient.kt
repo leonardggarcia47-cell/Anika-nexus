@@ -43,7 +43,8 @@ data class WalletChainSnapshot(
     val weiBalance: BigInteger,
     val transactionCount: Long,
     val latestBlockNumber: Long,
-    val endpointUsed: String
+    val endpointUsed: String,
+    val chainId: Long = AnikaConstants.BASE_CHAIN_ID
 )
 
 data class ContractInspectionResult(
@@ -136,7 +137,7 @@ open class BaseMainnetRpcClient(
         .addInterceptor(loggingInterceptor)
         .build()
 
-    suspend fun callSingleEndpoint(
+    open suspend fun callSingleEndpoint(
         endpointUrl: String,
         method: String,
         params: JSONArray = JSONArray()
@@ -175,7 +176,7 @@ open class BaseMainnetRpcClient(
                     )
                 }
                 val parsed = runCatching { JSONObject(body) }.getOrNull()
-                val rpcError = parsed?.optJSONObject("error")?.optString("message")
+                val rpcError = extractRpcErrorMessage(parsed)
                 RpcCallResult(
                     endpointUrl = endpointUrl,
                     rawResponse = body,
@@ -249,33 +250,79 @@ open class BaseMainnetRpcClient(
         return results
     }
 
-    suspend fun fetchWalletSnapshot(address: String): Result<WalletChainSnapshot> {
-        val balanceCall = callWithFailover("eth_getBalance", JSONArray().put(address).put("latest"))
+    private fun extractRpcErrorMessage(parsed: JSONObject?): String? {
+        if (parsed == null || !parsed.has("error") || parsed.isNull("error")) return null
+        val errObj = parsed.optJSONObject("error")
+        if (errObj != null) {
+            val msg = errObj.optString("message").trim()
+            val code = if (errObj.has("code")) errObj.optInt("code") else null
+            return when {
+                msg.isNotEmpty() -> msg
+                code != null -> "JSON-RPC error code $code"
+                else -> errObj.toString()
+            }
+        }
+        return parsed.optString("error").trim().takeIf { it.isNotEmpty() && it != "null" }
+    }
+
+    private suspend fun callPinnedOrFailover(
+        preferredEndpointUrl: String,
+        method: String,
+        params: JSONArray
+    ): RpcCallResult {
+        val pinned = callSingleEndpoint(preferredEndpointUrl, method, params)
+        if (pinned.jsonResult != null && pinned.missReason == null) {
+            return pinned
+        }
+        return callWithFailover(method, params)
+    }
+
+    open suspend fun fetchWalletSnapshot(address: String): Result<WalletChainSnapshot> {
+        val cleanAddress = address.trim()
+        val checksumAddress = runCatching {
+            if (!cleanAddress.matches(Regex("^0[xX][0-9a-fA-F]{40}$"))) {
+                return Result.failure(
+                    IllegalArgumentException("Invalid EVM wallet address '$cleanAddress'. Expected 0x followed by 40 hex chars.")
+                )
+            }
+            org.web3j.crypto.Keys.toChecksumAddress(cleanAddress.lowercase())
+        }.getOrElse { return Result.failure(it) }
+
+        val balanceCall = callWithFailover("eth_getBalance", JSONArray().put(checksumAddress).put("latest"))
         val balanceHex = balanceCall.jsonResult?.optString("result")
-        if (balanceHex.isNullOrBlank() || !balanceHex.startsWith("0x")) {
+        if (balanceCall.missReason != null || balanceHex.isNullOrBlank() || !balanceHex.startsWith("0x")) {
             return Result.failure(
                 IllegalStateException(balanceCall.missReason ?: "Failed to fetch Base ETH balance")
             )
         }
-        val wei = balanceHex.removePrefix("0x").ifEmpty { "0" }.toBigIntegerOrNull(16) ?: BigInteger.ZERO
+        val wei = balanceHex.removePrefix("0x").ifEmpty { "0" }.toBigIntegerOrNull(16)
+            ?: return Result.failure(IllegalStateException("Malformed eth_getBalance hex '$balanceHex'"))
         val eth = BigDecimal(wei).divide(BigDecimal.TEN.pow(18), 9, RoundingMode.HALF_UP)
 
-        val nonceCall = callWithFailover("eth_getTransactionCount", JSONArray().put(address).put("latest"))
+        // Pin nonce & block queries to the same healthy endpoint that served eth_getBalance
+        // so balance, nonce, and block height remain consistent; fall back only if it errors.
+        val healthyEndpoint = balanceCall.endpointUrl
+        val nonceCall = callPinnedOrFailover(
+            healthyEndpoint,
+            "eth_getTransactionCount",
+            JSONArray().put(checksumAddress).put("latest")
+        )
         val nonceHex = nonceCall.jsonResult?.optString("result").orEmpty()
         val nonce = nonceHex.removePrefix("0x").toLongOrNull(16) ?: 0L
 
-        val blockCall = callWithFailover("eth_blockNumber", JSONArray())
+        val blockCall = callPinnedOrFailover(healthyEndpoint, "eth_blockNumber", JSONArray())
         val blockHex = blockCall.jsonResult?.optString("result").orEmpty()
         val blockNumber = blockHex.removePrefix("0x").toLongOrNull(16) ?: 0L
 
         return Result.success(
             WalletChainSnapshot(
-                address = address,
+                address = checksumAddress,
                 ethBalance = eth,
                 weiBalance = wei,
                 transactionCount = nonce,
                 latestBlockNumber = blockNumber,
-                endpointUsed = balanceCall.endpointUrl
+                endpointUsed = healthyEndpoint,
+                chainId = AnikaConstants.BASE_CHAIN_ID
             )
         )
     }

@@ -58,6 +58,7 @@ import com.example.domain.SpecimenVerificationStatus
 import com.example.domain.UniversalPortfolioAsset
 import com.example.ui.AssetPortfolioUiActions
 import com.example.ui.MainnetExecutionUiState
+import com.example.ui.SunoIpTechUiActions
 import com.example.util.DriveDocumentCategory
 import java.util.Locale
 
@@ -67,8 +68,10 @@ fun UniversalAssetPortfolioTab(
     roomAssets: List<AssetEntity>,
     defaultOwnerWallet: String,
     actions: AssetPortfolioUiActions,
-    onSaveReportToDrive: (String, DriveDocumentCategory, String) -> Unit
+    onSaveReportToDrive: (String, DriveDocumentCategory, String) -> Unit,
+    sunoIpActions: SunoIpTechUiActions = SunoIpTechUiActions()
 ) {
+    var portfolioSectionMode by rememberSaveable { mutableStateOf("FORGE") } // "FORGE" | "SUNO_IP"
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedClassFilter by rememberSaveable { mutableStateOf("ALL") }
     var selectedNftFilter by rememberSaveable { mutableStateOf("ALL") }
@@ -141,7 +144,43 @@ fun UniversalAssetPortfolioTab(
                     }
                 }
             )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = portfolioSectionMode == "FORGE",
+                    onClick = { portfolioSectionMode = "FORGE" },
+                    label = { Text("1:1:1 Physical & Forge Assets (${portfolioAssets.size})") },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("chip_portfolio_mode_forge")
+                )
+                FilterChip(
+                    selected = portfolioSectionMode == "SUNO_IP",
+                    onClick = { portfolioSectionMode = "SUNO_IP" },
+                    label = { Text("Suno Song IP & Tech (${state.sunoSongIpRecords.size})") },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("chip_portfolio_mode_suno_ip")
+                )
+            }
         }
+
+        if (portfolioSectionMode == "SUNO_IP") {
+            item {
+                SunoSongIpAndTechSectionHost(
+                    songs = state.sunoSongIpRecords,
+                    technologies = state.sunoTechRecords,
+                    importRuns = state.sunoImportRuns,
+                    integrityReport = state.sunoIntegrityReport,
+                    isLiveFetching = state.sunoLiveFetchBusy,
+                    statusMessage = state.sunoInventoryStatusMessage,
+                    errorMessage = state.sunoInventoryErrorMessage,
+                    actions = sunoIpActions,
+                    onSaveReportToDrive = onSaveReportToDrive
+                )
+            }
+        } else {
 
         // Feedback banners
         state.portfolioStatusMessage?.let { msg ->
@@ -489,6 +528,7 @@ fun UniversalAssetPortfolioTab(
                 }
             }
         }
+        } // end FORGE mode
     }
 
     if (showRegisterDialog) {

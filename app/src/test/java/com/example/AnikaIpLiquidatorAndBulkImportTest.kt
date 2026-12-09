@@ -251,11 +251,43 @@ class AnikaIpLiquidatorAndBulkImportTest {
 
         val rec = AnikaIpLiquidatorConnectorEngine.reconcileTreasury(listOf(p1, p2))
         assertEquals(2, rec.totalLockedPositions)
+        assertEquals(0, rec.unlockedAvailablePositions)
         assertEquals(16_400.0, rec.totalCollateralValuationUsd, 0.01)
         assertEquals(8_200.0, rec.totalMaxBorrowCapacityUsd, 0.01)
         assertEquals(5_700.0, rec.totalOutstandingUsd, 0.01)
         assertEquals(2_500.0, rec.totalOutstandingUsdc, 0.01)
         assertEquals(1.0, rec.totalOutstandingEth.toDouble(), 0.0001)
         assertEquals(2_500.0, rec.availableCreditUsd, 0.01)
+    }
+
+    @Test
+    fun unlockedIpAssetSupportsCreditEvaluationDrawRepayAndTreasuryReconciliation() {
+        val recordId = AnikaIpLiquidatorConnectorEngine.computeRecordId("anika", "99", "Unlocked Master IP")
+        val unlockedPos = AnikaIpLiquidatorConnectorEngine.registerUnlockedCollateral(
+            existingPositions = emptyList(),
+            recordId = recordId,
+            assetTitle = "Unlocked Master IP",
+            assetRowId = 99L,
+            audioHash = "hash-99",
+            ownerAddress = AnikaConstants.FOUNDER_WALLET_ADDRESS,
+            valuationUsd = 20_000.0,
+            currency = LoanCurrency.USDC
+        ).getOrThrow()
+
+        assertFalse(unlockedPos.isLocked)
+        val eval = AnikaIpLiquidatorConnectorEngine.evaluateLiquidationStatus(unlockedPos)
+        assertEquals(CollateralHealthStatus.UNLOCKED, eval.status)
+        assertEquals("UNLOCKED · AVAILABLE", eval.status.label)
+
+        val drawn = AnikaIpLiquidatorConnectorEngine.drawLoan(unlockedPos, 5_000.0).getOrThrow()
+        assertFalse(drawn.isLocked)
+        assertEquals(5_000.0, drawn.loanDrawnUsd, 0.01)
+
+        val rec = AnikaIpLiquidatorConnectorEngine.reconcileTreasury(listOf(drawn))
+        assertEquals(0, rec.totalLockedPositions)
+        assertEquals(1, rec.unlockedAvailablePositions)
+        assertEquals(20_000.0, rec.totalCollateralValuationUsd, 0.01)
+        assertEquals(5_000.0, rec.totalOutstandingUsd, 0.01)
+        assertEquals(5_000.0, rec.availableCreditUsd, 0.01)
     }
 }

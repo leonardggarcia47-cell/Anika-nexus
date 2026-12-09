@@ -21,6 +21,9 @@ interface FinancialInstrumentDao {
     @Query("SELECT * FROM financial_instruments WHERE contentFingerprint = :fingerprint LIMIT 1")
     suspend fun findByFingerprint(fingerprint: String): FinancialInstrumentEntity?
 
+    @Query("SELECT * FROM financial_instruments WHERE isCollateralPledged = 1 ORDER BY updatedAtMs DESC")
+    suspend fun getPledgedInstruments(): List<FinancialInstrumentEntity>
+
     @Query(
         "SELECT * FROM financial_instruments " +
             "WHERE collateralRefId = :collateralRefId " +

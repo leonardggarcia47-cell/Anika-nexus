@@ -132,7 +132,8 @@ object CoinbaseEip6963Probe {
         coinbaseSessionAddress: String?,
         nativeSignerAddress: String?,
         baseRpcReachable: Boolean,
-        activeChainId: Long = AnikaConstants.BASE_CHAIN_ID
+        activeChainId: Long = AnikaConstants.BASE_CHAIN_ID,
+        externalConnectedAddress: String? = null
     ): ProbeOutput {
         val pm = context.packageManager
         val cbInfo = findPackageVersion(pm, COINBASE_PACKAGE_PRIMARY)
@@ -223,18 +224,30 @@ object CoinbaseEip6963Probe {
 
         val resolvedSdkAddress: String?
         val sdkSourceLabel: String
+        val resolvedProviderRdns: String
         when {
-            !coinbaseSessionAddress.isNullOrBlank() -> {
-                resolvedSdkAddress = coinbaseSessionAddress.trim()
-                sdkSourceLabel = "Coinbase Wallet SDK Session ($COINBASE_RDNS)"
+            !coinbaseSessionAddress.isNullOrBlank() && SdkAccountMatcher.isValidEvmAddress(coinbaseSessionAddress) -> {
+                resolvedSdkAddress = BaseMainnetWalletActivator.normalizeAndChecksumAddress(coinbaseSessionAddress)
+                    .getOrDefault(coinbaseSessionAddress.trim())
+                sdkSourceLabel = "Coinbase Wallet Callback ($COINBASE_RDNS)"
+                resolvedProviderRdns = COINBASE_RDNS
             }
-            !nativeSignerAddress.isNullOrBlank() -> {
-                resolvedSdkAddress = nativeSignerAddress.trim()
+            !nativeSignerAddress.isNullOrBlank() && SdkAccountMatcher.isValidEvmAddress(nativeSignerAddress) -> {
+                resolvedSdkAddress = BaseMainnetWalletActivator.normalizeAndChecksumAddress(nativeSignerAddress)
+                    .getOrDefault(nativeSignerAddress.trim())
                 sdkSourceLabel = "Web3j Signer SDK ($WEB3J_SIGNER_RDNS)"
+                resolvedProviderRdns = WEB3J_SIGNER_RDNS
+            }
+            !externalConnectedAddress.isNullOrBlank() && SdkAccountMatcher.isValidEvmAddress(externalConnectedAddress) -> {
+                resolvedSdkAddress = BaseMainnetWalletActivator.normalizeAndChecksumAddress(externalConnectedAddress)
+                    .getOrDefault(externalConnectedAddress.trim())
+                sdkSourceLabel = "Connected External Wallet ($COINBASE_RDNS)"
+                resolvedProviderRdns = COINBASE_RDNS
             }
             else -> {
                 resolvedSdkAddress = null
                 sdkSourceLabel = "No active Coinbase callback or Web3j SDK signer loaded"
+                resolvedProviderRdns = COINBASE_RDNS
             }
         }
 
@@ -244,7 +257,7 @@ object CoinbaseEip6963Probe {
             events.add(
                 nextEvent(
                     eventType = Eip6963EventType.ACCOUNTS_CHANGED,
-                    providerRdns = if (!coinbaseSessionAddress.isNullOrBlank()) COINBASE_RDNS else WEB3J_SIGNER_RDNS,
+                    providerRdns = resolvedProviderRdns,
                     detail = "SDK reported active account $resolvedSdkAddress (status=${matchStatus.label})",
                     accountAddress = resolvedSdkAddress
                 )
@@ -254,7 +267,7 @@ object CoinbaseEip6963Probe {
             events.add(
                 nextEvent(
                     eventType = Eip6963EventType.ADDRESS_MISMATCH,
-                    providerRdns = WEB3J_SIGNER_RDNS,
+                    providerRdns = resolvedProviderRdns,
                     detail = "Mismatch: UI=${uiActiveAccount.trim()} vs SDK=$resolvedSdkAddress",
                     accountAddress = resolvedSdkAddress
                 )
@@ -273,10 +286,13 @@ object CoinbaseEip6963Probe {
             )
         )
 
+        val hasCoinbaseCallback = !coinbaseSessionAddress.isNullOrBlank() &&
+            SdkAccountMatcher.isValidEvmAddress(coinbaseSessionAddress)
         val connectionStatus = when {
             !baseRpcReachable && resolvedSdkAddress == null -> CoinbaseConnectionStatus.RPC_DEGRADED
-            cbInfo != null && !coinbaseSessionAddress.isNullOrBlank() -> CoinbaseConnectionStatus.CONNECTED_READY
+            hasCoinbaseCallback -> CoinbaseConnectionStatus.CONNECTED_READY
             !nativeSignerAddress.isNullOrBlank() && baseRpcReachable -> CoinbaseConnectionStatus.CONNECTED_READY
+            !externalConnectedAddress.isNullOrBlank() && baseRpcReachable -> CoinbaseConnectionStatus.CONNECTED_READY
             cbInfo != null -> CoinbaseConnectionStatus.INSTALLED_AWAITING_SESSION
             else -> CoinbaseConnectionStatus.NOT_INSTALLED_WEB_BRIDGE
         }

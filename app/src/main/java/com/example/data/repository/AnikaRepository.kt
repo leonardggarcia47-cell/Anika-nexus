@@ -898,4 +898,31 @@ class AnikaRepository(
         )
         return Result.success(entities.size)
     }
+
+    suspend fun getAssetsOnce(): List<AssetEntity> = assetDao.getAllOnce()
+
+    suspend fun getTrackedTransactionsOnce(): List<TrackedTransactionEntity> = txDao.getAllOnce()
+
+    suspend fun insertTrackedTransactionsBatch(rows: List<TrackedTransactionEntity>): Int {
+        if (rows.isEmpty()) return 0
+        var inserted = 0
+        rows.forEach { row ->
+            txDao.insert(row)
+            inserted++
+        }
+        return inserted
+    }
+
+    suspend fun recordVaultAuditEvent(
+        action: String,
+        detail: String,
+        severity: String = "INFO"
+    ) {
+        logAuditEvent(
+            category = "IP_LIQUIDATOR",
+            action = action,
+            detail = detail,
+            severity = severity
+        )
+    }
 }

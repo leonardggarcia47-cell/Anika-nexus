@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -70,10 +71,16 @@ fun WalletActivationTab(
 ) {
     val context = LocalContext.current
     val session = state.walletActivation
+    val canonicalAddress = session.checksumAddress
+        .ifBlank { state.activeWalletAddress }
+        .ifBlank { AnikaConstants.FOUNDER_WALLET_ADDRESS }
     var externalAddrInput by rememberSaveable {
-        mutableStateOf(
-            session.checksumAddress.ifBlank { AnikaConstants.FOUNDER_WALLET_ADDRESS }
-        )
+        mutableStateOf(canonicalAddress)
+    }
+    LaunchedEffect(canonicalAddress) {
+        if (!externalAddrInput.equals(canonicalAddress, ignoreCase = false)) {
+            externalAddrInput = canonicalAddress
+        }
     }
     var externalSigInput by rememberSaveable { mutableStateOf("") }
 

@@ -462,6 +462,69 @@ class FinancialInstrumentRepository(
         }
     }
 
+    /**
+     * Global Asset Unlock Directive: removes off-chain collateral lock restrictions across all
+     * financial_instruments and universal_vault_accounts without deleting rows or altering
+     * valuations, principal amounts, or ledger/audit history.
+     */
+    suspend fun unlockAllOffChainCollateralLocks(
+        approverName: String = "leonardg.base.eth"
+    ): Result<Int> {
+        val cleanApprover = approverName.trim().ifBlank { "leonardg.base.eth" }
+        return runCatching {
+            db.withTransaction {
+                ensureDefaultVaultsInitialized()
+                val now = System.currentTimeMillis()
+                val pledged = instrumentDao.getPledgedInstruments()
+                var unlockedCount = 0
+                for (inst in pledged) {
+                    if (inst.collateralValueCents > 0L) {
+                        releaseCollateralLocked(
+                            inst = inst,
+                            approver = cleanApprover,
+                            rationale = "Global Asset Unlock Directive — unlocked for owner management & liquidity",
+                            now = now
+                        )
+                    }
+                    instrumentDao.update(
+                        inst.copy(
+                            isCollateralPledged = false,
+                            updatedAtMs = now
+                        )
+                    )
+                    unlockedCount++
+                }
+                val colVault = vaultDao.getByType(UniversalVaultType.COLLATERAL_VAULT.name)
+                if (colVault != null && colVault.lockedCollateralCents > 0L) {
+                    val remainingLocked = colVault.lockedCollateralCents
+                    vaultDao.update(colVault.copy(lockedCollateralCents = 0L, updatedAtMs = now))
+                    val digest = appendAuditLocked(
+                        entityId = "GLOBAL_COLLATERAL_UNLOCK",
+                        serviceId = FinancialInstrumentServiceIds.UNIVERSAL_VAULT,
+                        action = "GLOBAL_ASSET_UNLOCK",
+                        severity = "INFO",
+                        detail = "Cleared residual off-chain locked collateral balance (${FinancialInstrumentEngine.formatUsdFromCents(remainingLocked)}) by $cleanApprover."
+                    )
+                    postingDao.insert(
+                        VaultLedgerPostingEntity(
+                            vaultType = UniversalVaultType.COLLATERAL_VAULT.name,
+                            postingType = "COLLATERAL_RELEASE",
+                            balanceBucket = "LOCKED_COLLATERAL",
+                            deltaCents = -remainingLocked,
+                            resultingBalanceCents = 0L,
+                            relatedInstrumentId = "GLOBAL_UNLOCK",
+                            memo = "Global Asset Unlock Directive by $cleanApprover",
+                            auditDigest = digest,
+                            timestampMs = now
+                        )
+                    )
+                    unlockedCount++
+                }
+                unlockedCount
+            }
+        }
+    }
+
     private suspend fun releaseCollateralLocked(
         inst: FinancialInstrumentEntity,
         approver: String,

@@ -261,7 +261,10 @@ class SuperBuildViewModel(application: Application) : AndroidViewModel(applicati
 
     init {
         viewModelScope.launch {
-            runCatching { repo.seedAuthoritativeKnowledgeIfEmpty() }
+            runCatching {
+                repo.seedAuthoritativeKnowledgeIfEmpty()
+                repo.unlockAllActiveCollateralAssignments("leonardg.base.eth")
+            }
         }
     }
 

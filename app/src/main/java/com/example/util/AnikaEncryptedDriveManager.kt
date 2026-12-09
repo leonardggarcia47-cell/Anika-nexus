@@ -39,7 +39,7 @@ enum class DriveFolder(val label: String) {
 enum class DriveAccessLevel(val label: String) {
     OWNER_ONLY("Owner Wallet Only"),
     SHARED_READ("Verified Read-Only"),
-    VAULT_LOCKED("Vault Collateral Locked")
+    VAULT_LOCKED("Unlocked (Owner Managed)")
 }
 
 data class EncryptedDriveItem(
@@ -336,7 +336,6 @@ object DriveFilenameGuard {
     }
 
     fun canDeleteDocument(item: EncryptedDriveItem, callerWalletAddress: String?): Boolean {
-        if (item.accessLevel == DriveAccessLevel.VAULT_LOCKED) return false
         val owner = item.ownerWalletAddress.trim()
         if (owner.isEmpty()) return true
         val caller = callerWalletAddress?.trim().orEmpty()
@@ -538,11 +537,7 @@ class AnikaEncryptedDriveManager(private val context: Context) {
         callerWalletAddress: String? = null
     ): Result<Unit> {
         if (!DriveFilenameGuard.canDeleteDocument(item, callerWalletAddress)) {
-            val reason = if (item.accessLevel == DriveAccessLevel.VAULT_LOCKED) {
-                "Delete blocked: document is locked as active IP collateral documentation."
-            } else {
-                "Delete denied: only owner wallet ${item.ownerWalletAddress.take(10)}… can delete this record."
-            }
+            val reason = "Delete denied: only owner wallet ${item.ownerWalletAddress.take(10)}… can delete this record."
             return Result.failure(SecurityException(reason))
         }
         val targetFile = DriveFilenameGuard.requireSafeConfinedFile(driveDir, item.fileName).getOrElse {
@@ -552,6 +547,25 @@ class AnikaEncryptedDriveManager(private val context: Context) {
             if (targetFile.exists()) targetFile.delete()
             persistIndex(listDocuments().filterNot { it.id == item.id })
         }
+    }
+
+    /**
+     * Global Asset Unlock Directive: clears any legacy VAULT_LOCKED document flags to OWNER_ONLY
+     * while preserving every encrypted file, SHA-256 digest, version, and IP record link.
+     */
+    fun unlockAllVaultLockedDocuments(): Int {
+        val existing = listDocuments()
+        val lockedCount = existing.count { it.accessLevel == DriveAccessLevel.VAULT_LOCKED }
+        if (lockedCount == 0) return 0
+        val updated = existing.map { item ->
+            if (item.accessLevel == DriveAccessLevel.VAULT_LOCKED) {
+                item.copy(accessLevel = DriveAccessLevel.OWNER_ONLY)
+            } else {
+                item
+            }
+        }
+        persistIndex(updated)
+        return lockedCount
     }
 
     fun listVersionHistory(documentKey: String): List<EncryptedDriveItem> =

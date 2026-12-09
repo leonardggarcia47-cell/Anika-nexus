@@ -23,10 +23,10 @@ enum class ValuationSource(val label: String, val isIndependent: Boolean) {
 }
 
 enum class VaultCollateralState(val label: String) {
-    UNENCUMBERED("UNENCUMBERED"),
-    LOCKED_ZERO_DEBT("LOCKED · $0 DEBT"),
-    ENCUMBERED_WITH_DEBT("LOCKED · ACTIVE DEBT"),
-    IN_GRACE_PERIOD("LOCKED · 14D GRACE"),
+    UNENCUMBERED("UNLOCKED · AVAILABLE"),
+    LOCKED_ZERO_DEBT("ON-CHAIN LOCKED · $0 DEBT"),
+    ENCUMBERED_WITH_DEBT("CREDIT ACTIVE"),
+    IN_GRACE_PERIOD("14D GRACE PERIOD"),
     LIQUIDATABLE("LIQUIDATABLE"),
     LIQUIDATED("LIQUIDATED")
 }
@@ -206,16 +206,16 @@ object IpAccountingAndReconciliationEngine {
             val collateralState = when {
                 pos == null -> VaultCollateralState.UNENCUMBERED
                 pos.isLiquidated -> VaultCollateralState.LIQUIDATED
-                !pos.isLocked -> VaultCollateralState.UNENCUMBERED
-                else -> {
+                pos.loanDrawnUsd > 0.004 -> {
                     val eval = AnikaIpLiquidatorConnectorEngine.evaluateLiquidationStatus(pos, nowMillis)
                     when {
                         eval.eligible -> VaultCollateralState.LIQUIDATABLE
                         eval.status == CollateralHealthStatus.IN_GRACE_PERIOD -> VaultCollateralState.IN_GRACE_PERIOD
-                        pos.loanDrawnUsd > 0.004 -> VaultCollateralState.ENCUMBERED_WITH_DEBT
-                        else -> VaultCollateralState.LOCKED_ZERO_DEBT
+                        else -> VaultCollateralState.ENCUMBERED_WITH_DEBT
                     }
                 }
+                pos.isLocked -> VaultCollateralState.LOCKED_ZERO_DEBT
+                else -> VaultCollateralState.UNENCUMBERED
             }
 
             val flags = mutableListOf<String>()
@@ -276,14 +276,14 @@ object IpAccountingAndReconciliationEngine {
                     )
                 )
             }
-            if (pos != null && pos.isLocked && kotlin.math.abs(pos.valuationUsd - ownerDefinedUsd) > 1.0) {
+            if (pos != null && !pos.isLiquidated && kotlin.math.abs(pos.valuationUsd - ownerDefinedUsd) > 1.0) {
                 flags.add("VALUATION_MISMATCH_VS_VAULT")
                 discrepancies.add(
                     ReconciliationDiscrepancy(
                         severity = "WARN",
-                        code = "VALUATION_MISMATCH_VS_LOCK",
+                        code = "VALUATION_MISMATCH_VS_VAULT",
                         subject = "#${asset.id} ${asset.title}",
-                        detail = "Registry owner valuation $${fmt(ownerDefinedUsd)} differs from locked vault valuation $${fmt(pos.valuationUsd)}."
+                        detail = "Registry owner valuation $${fmt(ownerDefinedUsd)} differs from vault valuation $${fmt(pos.valuationUsd)}."
                     )
                 )
             }
@@ -366,6 +366,7 @@ object IpAccountingAndReconciliationEngine {
         )
 
         val activeLocked = vaultPositions.filter { it.isLocked && !it.isLiquidated }
+        val activeNonLiquidated = vaultPositions.filter { !it.isLiquidated }
         val vaultReport = VaultReconciliationReport(
             generatedAtMillis = nowMillis,
             totalRegistryAssets = records.size,
@@ -378,7 +379,7 @@ object IpAccountingAndReconciliationEngine {
             ownerDefinedPortfolioTotalUsd = roundCents(records.sumOf { it.ownerDefinedValuationUsd }),
             independentAppraisedTotalUsd = roundCents(records.sumOf { it.independentAppraisalUsd ?: 0.0 }),
             lockedCollateralValuationUsd = roundCents(activeLocked.sumOf { it.valuationUsd }),
-            totalOutstandingDebtUsd = roundCents(activeLocked.sumOf { it.loanDrawnUsd }),
+            totalOutstandingDebtUsd = roundCents(activeNonLiquidated.sumOf { it.loanDrawnUsd }),
             orphanVaultPositions = orphanPositions,
             discrepancies = discrepancies
         )

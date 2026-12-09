@@ -170,7 +170,17 @@ fun StudioWorkbenchScreen(
     onLiquidateConnectorCollateral: (String, String) -> Unit = { _, _ -> },
     onCaptureConnectorReceiptTx: (String, Long?, String) -> Unit = { _, _, _ -> },
     onSyncPublicSunoCatalog: () -> Unit = {},
-    onBulkImportSunoCatalog: (String, String) -> Unit = { _, _ -> }
+    onBulkImportSunoCatalog: (String, String) -> Unit = { _, _ -> },
+    livePlaybackState: com.example.audio.LivePlaybackState = com.example.audio.LivePlaybackState(),
+    livePlayCounts: Map<String, Int> = emptyMap(),
+    onStartFreshVault: () -> Unit = {},
+    onSyncAllAssetsAndSongs: () -> Unit = {},
+    onConnectAndSyncLovable: (String, String, String) -> Unit = { _, _, _ -> },
+    onDisconnectLovable: () -> Unit = {},
+    onPlayOrToggleTrack: (com.example.domain.SunoTrack) -> Unit = {},
+    onPauseTrack: () -> Unit = {},
+    onStopTrack: () -> Unit = {},
+    onUnlockAllVaultPositions: () -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(
@@ -287,7 +297,18 @@ fun StudioWorkbenchScreen(
                 onLiquidateConnectorCollateral = onLiquidateConnectorCollateral,
                 onCaptureConnectorReceiptTx = onCaptureConnectorReceiptTx,
                 onSyncPublicSunoCatalog = onSyncPublicSunoCatalog,
-                onBulkImportSunoCatalog = onBulkImportSunoCatalog
+                onBulkImportSunoCatalog = onBulkImportSunoCatalog,
+                trackedTransactions = uiState.transactions,
+                livePlaybackState = livePlaybackState,
+                livePlayCounts = livePlayCounts,
+                onStartFreshVault = onStartFreshVault,
+                onSyncAllAssetsAndSongs = onSyncAllAssetsAndSongs,
+                onConnectAndSyncLovable = onConnectAndSyncLovable,
+                onDisconnectLovable = onDisconnectLovable,
+                onPlayOrToggleTrack = onPlayOrToggleTrack,
+                onPauseTrack = onPauseTrack,
+                onStopTrack = onStopTrack,
+                onUnlockAllVaultPositions = onUnlockAllVaultPositions
             )
             1 -> AudioDspLabTab(
                 state = workbenchState,
@@ -362,7 +383,18 @@ private fun IpLiquidatorTab(
     onLiquidateConnectorCollateral: (String, String) -> Unit,
     onCaptureConnectorReceiptTx: (String, Long?, String) -> Unit,
     onSyncPublicSunoCatalog: () -> Unit,
-    onBulkImportSunoCatalog: (String, String) -> Unit
+    onBulkImportSunoCatalog: (String, String) -> Unit,
+    trackedTransactions: List<com.example.data.local.TrackedTransactionEntity>,
+    livePlaybackState: com.example.audio.LivePlaybackState,
+    livePlayCounts: Map<String, Int>,
+    onStartFreshVault: () -> Unit,
+    onSyncAllAssetsAndSongs: () -> Unit,
+    onConnectAndSyncLovable: (String, String, String) -> Unit,
+    onDisconnectLovable: () -> Unit,
+    onPlayOrToggleTrack: (com.example.domain.SunoTrack) -> Unit,
+    onPauseTrack: () -> Unit,
+    onStopTrack: () -> Unit,
+    onUnlockAllVaultPositions: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var royaltiesInput by rememberSaveable { mutableStateOf("12000") }
@@ -781,7 +813,18 @@ private fun IpLiquidatorTab(
                 onLiquidateCollateral = onLiquidateConnectorCollateral,
                 onCaptureReceiptTx = onCaptureConnectorReceiptTx,
                 onSyncPublicSunoCatalog = onSyncPublicSunoCatalog,
-                onBulkImportCatalog = onBulkImportSunoCatalog
+                onBulkImportCatalog = onBulkImportSunoCatalog,
+                trackedTransactions = trackedTransactions,
+                livePlaybackState = livePlaybackState,
+                livePlayCounts = livePlayCounts,
+                onStartFreshVault = onStartFreshVault,
+                onSyncAllAssetsAndSongs = onSyncAllAssetsAndSongs,
+                onConnectAndSyncLovable = onConnectAndSyncLovable,
+                onDisconnectLovable = onDisconnectLovable,
+                onPlayOrToggleTrack = onPlayOrToggleTrack,
+                onPauseTrack = onPauseTrack,
+                onStopTrack = onStopTrack,
+                onUnlockAllVaultPositions = onUnlockAllVaultPositions
             )
         }
     }

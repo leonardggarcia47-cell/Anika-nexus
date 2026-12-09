@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -155,7 +156,28 @@ fun BaseWalletScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
-                StatusPill(label = "OPTION B NON-CUSTODIAL", tone = StatusTone.VOLT)
+                StatusPill(
+                    label = if (chain.coinbaseSessionAddress != null) {
+                        "COINBASE SESSION LINKED"
+                    } else {
+                        "OPTION B NON-CUSTODIAL"
+                    },
+                    tone = if (chain.coinbaseSessionAddress != null) {
+                        StatusTone.SUCCESS
+                    } else {
+                        StatusTone.VOLT
+                    }
+                )
+                if (chain.coinbaseSessionAddress != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Connected: ${chain.coinbaseSessionAddress}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("coinbase_connected_address_text")
+                    )
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = "Non-custodial Coinbase Wallet connection & EIP-191 personal_sign identity verification. No private keys or seed phrases stored.",
@@ -173,28 +195,30 @@ fun BaseWalletScreen(
                         .testTag("wallet_address_input")
                 )
                 Spacer(modifier = Modifier.height(12.dp))
+                val matchingSnapshot = chain.walletSnapshot?.takeIf { snap ->
+                    snap.address.equals(chain.activeWalletAddress.trim(), ignoreCase = true)
+                }
                 if (chain.isRefreshingWallet) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.padding(end = 10.dp))
                         Text("Querying Base Mainnet RPCs...", style = MaterialTheme.typography.bodyLarge)
                     }
-                } else if (chain.walletSnapshot != null) {
-                    val snap = chain.walletSnapshot
+                } else if (matchingSnapshot != null) {
                     Text(
-                        text = "${snap.ethBalance.toPlainString()} ETH",
+                        text = "${matchingSnapshot.ethBalance.toPlainString()} ETH",
                         style = MaterialTheme.typography.displaySmall,
                         color = MaterialTheme.colorScheme.onBackground,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Wei: ${snap.weiBalance}\nNonce: ${snap.transactionCount} · Block #${snap.latestBlockNumber}",
+                        text = "Wei: ${matchingSnapshot.weiBalance}\nNonce: ${matchingSnapshot.transactionCount} · Block #${matchingSnapshot.latestBlockNumber}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "RPC: ${snap.endpointUsed}",
+                        text = "RPC: ${matchingSnapshot.endpointUsed}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )

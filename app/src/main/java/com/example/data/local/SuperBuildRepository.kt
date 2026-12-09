@@ -426,6 +426,51 @@ class SuperBuildRepository(
         }
     }
 
+    /**
+     * Global Asset Unlock Directive: releases all ACTIVE off-chain collateral assignments
+     * without deleting records or altering valuations, UCC-1 prep filings, or lien history.
+     */
+    suspend fun unlockAllActiveCollateralAssignments(
+        approverName: String = "leonardg.base.eth"
+    ): Result<Int> {
+        val cleanApprover = approverName.trim().ifBlank { "leonardg.base.eth" }
+        val rationale = "Global Asset Unlock Directive — non-blockchain vault locks removed"
+        return runCatching {
+            db.withTransaction {
+                val activeList = collateralDao.getAllActiveOnce()
+                if (activeList.isEmpty()) return@withTransaction 0
+                val now = System.currentTimeMillis()
+                var count = 0
+                for (existing in activeList) {
+                    val digest = FinancialInstrumentEngine.sha256Hex("GLOBAL_UNLOCK|${existing.assignmentId}|$cleanApprover|$now")
+                    collateralDao.update(
+                        existing.copy(
+                            status = "RELEASED",
+                            releaseApprover = cleanApprover,
+                            releaseRationale = rationale,
+                            updatedAtMs = now
+                        )
+                    )
+                    authRecordDao.insert(
+                        AuthorizationRecordEntity(
+                            authId = "AUTH-${UUID.randomUUID().toString().take(8).uppercase()}",
+                            targetType = "GLOBAL_COLLATERAL_UNLOCK",
+                            targetId = existing.assignmentId,
+                            decision = "APPROVED",
+                            approverName = cleanApprover,
+                            rationale = rationale,
+                            auditDigest = digest,
+                            timestampMs = now
+                        )
+                    )
+                    count++
+                }
+                logGlobalAudit("GLOBAL_COLLATERAL_UNLOCK", "ALL_ACTIVE", "INFO", "Unlocked $count active off-chain collateral assignment(s) under Global Asset Unlock Directive.")
+                count
+            }
+        }
+    }
+
     suspend fun registerSecurityInterestPrep(
         assignmentId: String,
         debtorLegalName: String,

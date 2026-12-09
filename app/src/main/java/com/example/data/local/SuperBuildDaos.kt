@@ -129,6 +129,9 @@ interface CollateralAssignmentDao {
     @Query("SELECT * FROM collateral_assignments WHERE LOWER(assetRefId) = LOWER(:assetRefId) AND status = 'ACTIVE'")
     suspend fun findActiveByAssetRef(assetRefId: String): List<CollateralAssignmentEntity>
 
+    @Query("SELECT * FROM collateral_assignments WHERE status = 'ACTIVE' ORDER BY createdAtMs DESC")
+    suspend fun getAllActiveOnce(): List<CollateralAssignmentEntity>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(item: CollateralAssignmentEntity)
 

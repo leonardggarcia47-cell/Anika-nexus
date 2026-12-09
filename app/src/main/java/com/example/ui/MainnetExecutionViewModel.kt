@@ -97,10 +97,13 @@ import com.example.util.NexusSnapshotCodec
 import com.example.util.SecurityDatabaseCodec
 import com.example.util.Web3DAppUrlGuard
 import com.example.wallet.BaseMainnetWalletActivator
+import com.example.wallet.SharedWalletSession
 import com.example.wallet.WalletActivationSession
 import com.example.wallet.WalletActivationStatus
 import com.example.wallet.WalletConnectionMode
+import com.example.wallet.WalletConnectionStateStore
 import com.example.wallet.WalletManager
+import com.example.wallet.WalletProviderSource
 import android.util.Log
 import com.example.domain.AiCodeAndCoordinatorEngine
 import com.example.domain.BuildFileConflict
@@ -171,8 +174,21 @@ import com.example.domain.UniversalDomainWorkspacesEngine
 import com.example.domain.UniversalIntegrationGatewayEngine
 import com.example.domain.UniversalMemoryRecord
 import com.example.domain.UniversalPlatformFoundationEngine
+import com.example.domain.InventoryIntegrityReport
+import com.example.domain.ParsedExternalSunoTrack
+import com.example.domain.SongIpAssetRecord
+import com.example.domain.SunoCatalogBulkImporter
+import com.example.domain.SunoCatalogImportRun
+import com.example.domain.SunoSongIpAndTechEngine
+import com.example.domain.TechScope
+import com.example.domain.TechnologyAssetRecord
+import com.example.network.SunoProfileHttpFetcher
+import com.example.util.NexusSunoIpInventoryStore
 import com.example.util.NexusUniversalPlatformSnapshot
 import com.example.util.NexusUniversalPlatformStore
+import com.example.util.SunoIpInventorySnapshot
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.Types
 import com.example.ui.screens.GeminiFailoverHelper
 import com.example.util.NexusToolCenterSnapshot
 import com.example.util.NexusToolCenterStore
@@ -359,6 +375,16 @@ data class UniversalPlatformUiActions(
     val onClearMessages: () -> Unit = {}
 )
 
+data class SunoIpTechUiActions(
+    val onSyncLiveSunoSource: (String) -> Unit = {},
+    val onImportExternalPayload: (String) -> Unit = {},
+    val onUpdateSongMetadata: (String, String, String, String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    val onAddOrLinkTechnology: (String, String, String, String, String, TechScope, String) -> Unit = { _, _, _, _, _, _, _ -> },
+    val onAttachLocalAudioUri: (String, String) -> Unit = { _, _ -> },
+    val onRunIntegrityCheck: () -> Unit = {},
+    val onClearMessages: () -> Unit = {}
+)
+
 data class MainnetExecutionUiState(
     val activeWalletAddress: String = AnikaConstants.FOUNDER_WALLET_ADDRESS,
     val hasLocalKeystoreSigner: Boolean = false,
@@ -516,7 +542,15 @@ data class MainnetExecutionUiState(
     val universalPlatformLoaded: Boolean = false,
     val universalProbingProviderId: String? = null,
     val universalStatusMessage: String? = null,
-    val universalErrorMessage: String? = null
+    val universalErrorMessage: String? = null,
+    // Suno Song-by-Song IP & Technology Inventory (Integrated with Universal Asset Portfolio)
+    val sunoSongIpRecords: List<SongIpAssetRecord> = emptyList(),
+    val sunoTechRecords: List<TechnologyAssetRecord> = emptyList(),
+    val sunoImportRuns: List<SunoCatalogImportRun> = emptyList(),
+    val sunoIntegrityReport: InventoryIntegrityReport? = null,
+    val sunoLiveFetchBusy: Boolean = false,
+    val sunoInventoryStatusMessage: String? = null,
+    val sunoInventoryErrorMessage: String? = null
 )
 
 class MainnetExecutionViewModel(application: Application) : AndroidViewModel(application) {
@@ -531,6 +565,7 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
     private val ifsConnectorStore = NexusIfsConnectorStore(application)
     private val cdpFactoryStore = NexusCoinbaseFactoryStore(application)
     private val universalPlatformStore = NexusUniversalPlatformStore(application)
+    private val sunoIpStore = NexusSunoIpInventoryStore(application)
     private val localWallet = WalletManager(BaseNetworkEnvironment.BASE_MAINNET.primaryRpcUrl)
     private val bridgeRateLimiter = SlidingWindowRateLimiter(maxRequests = 30, windowMillis = 60_000L)
 
@@ -549,7 +584,10 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
     private val _state = MutableStateFlow(MainnetExecutionUiState())
     val state: StateFlow<MainnetExecutionUiState> = _state.asStateFlow()
 
+    private var lastAppliedWalletRevision: Long = -1L
+
     init {
+        observeSharedWalletSession()
         refreshDriveDocuments()
         loadOperationalState()
         loadSecurityDatabaseState()
@@ -558,12 +596,87 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
         loadIfsConnectorState()
         loadCoinbaseFactoryState()
         loadUniversalPlatformState()
+        loadSunoIpInventoryState()
         loadKeystoreSignerPresence()
         recordMuseAudit(
             action = "ENGINE_INIT",
             classification = "IMPLEMENTED",
             summary = "Base Mainnet (Chain ID 8453) execution engine, Security SOC & Universal Developer Tool Center (v3.0.0) initialized. Policy: 0.05 ETH/tx · 0.10 ETH/24h. Non-autonomous mode active."
         )
+    }
+
+    private fun observeSharedWalletSession() {
+        val initial = WalletConnectionStateStore.restorePersistedSession(getApplication())
+        applySharedWalletSession(initial)
+        viewModelScope.launch {
+            WalletConnectionStateStore.session.collect { shared ->
+                applySharedWalletSession(shared)
+            }
+        }
+    }
+
+    private fun applySharedWalletSession(shared: SharedWalletSession) {
+        val isNewRevision = shared.revision > lastAppliedWalletRevision
+        lastAppliedWalletRevision = maxOf(lastAppliedWalletRevision, shared.revision)
+        val targetAddr = shared.activeAddress.ifBlank { AnikaConstants.FOUNDER_WALLET_ADDRESS }
+        _state.update { cur ->
+            val nextSnapshot = when {
+                shared.rpcSnapshot != null &&
+                    shared.rpcSnapshot.address.equals(targetAddr, ignoreCase = true) -> shared.rpcSnapshot
+                cur.walletSnapshot != null &&
+                    cur.walletSnapshot.address.equals(targetAddr, ignoreCase = true) -> cur.walletSnapshot
+                else -> null
+            }
+            val nextActivation = when (shared.providerSource) {
+                WalletProviderSource.COINBASE_CALLBACK,
+                WalletProviderSource.EXTERNAL_WATCH_ONLY -> {
+                    val providerAddr = shared.connectedProviderAddress
+                    if (!providerAddr.isNullOrBlank() &&
+                        (!cur.walletActivation.checksumAddress.equals(providerAddr, ignoreCase = true) ||
+                            cur.walletActivation.mode == WalletConnectionMode.NONE)
+                    ) {
+                        val (challenge, nonce) = BaseMainnetWalletActivator.buildOwnershipChallenge(providerAddr)
+                        BaseMainnetWalletActivator.evaluateSessionStatus(
+                            WalletActivationSession(
+                                mode = WalletConnectionMode.EXTERNAL_WALLET,
+                                address = providerAddr,
+                                checksumAddress = providerAddr,
+                                hasStoredKeystoreKey = cur.walletActivation.hasStoredKeystoreKey,
+                                hasUnlockedSigner = false,
+                                signingCapabilityVerified = false,
+                                ownershipVerified = false,
+                                verifiedChainId = cur.walletActivation.verifiedChainId,
+                                chainIdVerified = cur.walletActivation.chainIdVerified,
+                                activeChallenge = challenge,
+                                activeChallengeNonce = nonce,
+                                connectedAtMillis = shared.updatedAtMillis.takeIf { it > 0L }
+                                    ?: System.currentTimeMillis()
+                            )
+                        )
+                    } else {
+                        cur.walletActivation
+                    }
+                }
+                WalletProviderSource.NONE -> {
+                    if (isNewRevision && shared.connectedProviderAddress == null &&
+                        cur.walletActivation.mode != WalletConnectionMode.NONE &&
+                        cur.walletActivation.mode == WalletConnectionMode.EXTERNAL_WALLET
+                    ) {
+                        BaseMainnetWalletActivator.buildDisconnectedSession(
+                            hasStoredKeystoreKey = cur.walletActivation.hasStoredKeystoreKey
+                        )
+                    } else {
+                        cur.walletActivation
+                    }
+                }
+                else -> cur.walletActivation
+            }
+            cur.copy(
+                activeWalletAddress = targetAddr,
+                walletSnapshot = nextSnapshot,
+                walletActivation = nextActivation
+            )
+        }
     }
 
     private fun loadSecurityDatabaseState() {
@@ -703,12 +816,36 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
             val unlockRes = localWallet.unlockSealedKeystoreWallet(getApplication())
             unlockRes.fold(
                 onSuccess = { checksumAddr ->
+                    val expectedRev = WalletConnectionStateStore.onLocalSignerActivated(
+                        rawAddress = checksumAddr,
+                        source = WalletProviderSource.EMBEDDED_KEYSTORE,
+                        context = getApplication()
+                    ).getOrNull()?.revision ?: WalletConnectionStateStore.currentRevision()
+                    _state.update { cur ->
+                        cur.copy(
+                            activeWalletAddress = checksumAddr,
+                            hasLocalKeystoreSigner = localWallet.hasActiveSigner(),
+                            walletSnapshot = cur.walletSnapshot?.takeIf { s ->
+                                s.address.equals(checksumAddr, ignoreCase = true)
+                            },
+                            isRefreshingChain = true,
+                            chainError = null
+                        )
+                    }
                     val proofRes = BaseMainnetWalletActivator.verifyEmbeddedWalletOwnershipAndSigning(localWallet)
                     val chainIdRes = rpcClient.fetchChainIdOnNetwork(BaseNetworkEnvironment.BASE_MAINNET)
                     val reportedChainId = chainIdRes.getOrNull()?.first
                     val chainValid = BaseMainnetWalletActivator.verifyExclusiveMainnetChainId(reportedChainId).isSuccess
                     val walletSnap = if (chainValid) rpcClient.fetchWalletSnapshot(checksumAddr).getOrNull() else null
                     val proof = proofRes.getOrNull()
+                    if (walletSnap != null) {
+                        WalletConnectionStateStore.onRpcSnapshotFetched(expectedRev, walletSnap)
+                    }
+                    if (WalletConnectionStateStore.currentRevision() != expectedRev &&
+                        !_state.value.activeWalletAddress.equals(checksumAddr, ignoreCase = true)
+                    ) {
+                        return@fold
+                    }
 
                     val rawSession = WalletActivationSession(
                         mode = WalletConnectionMode.EMBEDDED_KEYSTORE,
@@ -732,12 +869,15 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
                         } else null
                     ).firstOrNull()
 
-                    _state.update {
-                        it.copy(
+                    _state.update { cur ->
+                        val matchingExisting = cur.walletSnapshot?.takeIf { s ->
+                            s.address.equals(checksumAddr, ignoreCase = true)
+                        }
+                        cur.copy(
                             activeWalletAddress = checksumAddr,
                             hasLocalKeystoreSigner = localWallet.hasActiveSigner(),
                             walletActivation = evaluated,
-                            walletSnapshot = walletSnap ?: it.walletSnapshot,
+                            walletSnapshot = walletSnap ?: matchingExisting,
                             isRefreshingChain = false,
                             chainError = err
                         )
@@ -771,11 +911,34 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
             val genRes = localWallet.generateAndSealWalletInKeystore(getApplication())
             genRes.fold(
                 onSuccess = { checksumAddr ->
+                    val expectedRev = WalletConnectionStateStore.onLocalSignerActivated(
+                        rawAddress = checksumAddr,
+                        source = WalletProviderSource.EMBEDDED_KEYSTORE,
+                        context = getApplication()
+                    ).getOrNull()?.revision ?: WalletConnectionStateStore.currentRevision()
+                    _state.update { cur ->
+                        cur.copy(
+                            activeWalletAddress = checksumAddr,
+                            hasLocalKeystoreSigner = true,
+                            walletSnapshot = null,
+                            isRefreshingChain = true,
+                            chainError = null
+                        )
+                    }
                     val proofRes = BaseMainnetWalletActivator.verifyEmbeddedWalletOwnershipAndSigning(localWallet)
                     val chainIdRes = rpcClient.fetchChainIdOnNetwork(BaseNetworkEnvironment.BASE_MAINNET)
                     val reportedChainId = chainIdRes.getOrNull()?.first
                     val chainValid = BaseMainnetWalletActivator.verifyExclusiveMainnetChainId(reportedChainId).isSuccess
+                    val walletSnap = if (chainValid) rpcClient.fetchWalletSnapshot(checksumAddr).getOrNull() else null
                     val proof = proofRes.getOrNull()
+                    if (walletSnap != null) {
+                        WalletConnectionStateStore.onRpcSnapshotFetched(expectedRev, walletSnap)
+                    }
+                    if (WalletConnectionStateStore.currentRevision() != expectedRev &&
+                        !_state.value.activeWalletAddress.equals(checksumAddr, ignoreCase = true)
+                    ) {
+                        return@fold
+                    }
                     val evaluated = BaseMainnetWalletActivator.evaluateSessionStatus(
                         WalletActivationSession(
                             mode = WalletConnectionMode.EMBEDDED_KEYSTORE,
@@ -791,11 +954,14 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
                             connectedAtMillis = System.currentTimeMillis()
                         )
                     )
-                    _state.update {
-                        it.copy(
+                    _state.update { cur ->
+                        cur.copy(
                             activeWalletAddress = checksumAddr,
                             hasLocalKeystoreSigner = true,
                             walletActivation = evaluated,
+                            walletSnapshot = walletSnap ?: cur.walletSnapshot?.takeIf { s ->
+                                s.address.equals(checksumAddr, ignoreCase = true)
+                            },
                             isRefreshingChain = false,
                             chainError = chainIdRes.exceptionOrNull()?.localizedMessage
                         )
@@ -820,22 +986,65 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
     }
 
     fun connectExternalWalletAddress(rawAddress: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val checksum = BaseMainnetWalletActivator.normalizeAndChecksumAddress(rawAddress).getOrElse { err ->
-                _state.update { it.copy(chainError = err.message ?: "Invalid EVM address.") }
-                return@launch
-            }
-            // Clear any in-memory local signer when switching to an external watch-only address
-            localWallet.disconnectWallet()
-            signedRawTxCache = null
-            val (challenge, nonce) = BaseMainnetWalletActivator.buildOwnershipChallenge(checksum)
-            val hasStored = WalletManager.hasStoredEncryptedKey(getApplication())
+        val checksum = BaseMainnetWalletActivator.normalizeAndChecksumAddress(rawAddress).getOrElse { err ->
+            _state.update { it.copy(chainError = err.message ?: "Invalid EVM address.") }
+            return
+        }
+        // Clear any in-memory local signer when switching to an external watch-only address
+        localWallet.disconnectWallet()
+        signedRawTxCache = null
+        val (challenge, nonce) = BaseMainnetWalletActivator.buildOwnershipChallenge(checksum)
+        val hasStored = WalletManager.hasStoredEncryptedKey(getApplication())
+        val connectedAt = System.currentTimeMillis()
 
-            _state.update { it.copy(isRefreshingChain = true, chainError = null) }
+        // Commit synchronously to shared state BEFORE awaiting network RPC I/O
+        val expectedRev = WalletConnectionStateStore.onExternalAddressConnected(
+            rawAddress = checksum,
+            context = getApplication(),
+            nowMillis = connectedAt
+        ).getOrNull()?.revision ?: WalletConnectionStateStore.currentRevision()
+
+        val initialSession = WalletActivationSession(
+            mode = WalletConnectionMode.EXTERNAL_WALLET,
+            status = WalletActivationStatus.CONNECTING,
+            address = checksum,
+            checksumAddress = checksum,
+            hasStoredKeystoreKey = hasStored,
+            hasUnlockedSigner = false,
+            signingCapabilityVerified = false,
+            ownershipVerified = false,
+            verifiedChainId = null,
+            chainIdVerified = false,
+            activeChallenge = challenge,
+            activeChallengeNonce = nonce,
+            connectedAtMillis = connectedAt
+        )
+        _state.update { cur ->
+            cur.copy(
+                activeWalletAddress = checksum,
+                hasLocalKeystoreSigner = false,
+                walletActivation = initialSession,
+                walletSnapshot = cur.walletSnapshot?.takeIf { s ->
+                    s.address.equals(checksum, ignoreCase = true)
+                },
+                isRefreshingChain = true,
+                chainError = null
+            )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
             val chainIdRes = rpcClient.fetchChainIdOnNetwork(BaseNetworkEnvironment.BASE_MAINNET)
             val reportedChainId = chainIdRes.getOrNull()?.first
             val chainValid = BaseMainnetWalletActivator.verifyExclusiveMainnetChainId(reportedChainId).isSuccess
             val walletSnap = if (chainValid) rpcClient.fetchWalletSnapshot(checksum).getOrNull() else null
+            if (walletSnap != null) {
+                WalletConnectionStateStore.onRpcSnapshotFetched(expectedRev, walletSnap)
+            }
+            if (WalletConnectionStateStore.currentRevision() != expectedRev &&
+                !_state.value.activeWalletAddress.equals(checksum, ignoreCase = true)
+            ) {
+                return@launch
+            }
 
             val evaluated = BaseMainnetWalletActivator.evaluateSessionStatus(
                 WalletActivationSession(
@@ -850,15 +1059,20 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
                     chainIdVerified = chainValid,
                     activeChallenge = challenge,
                     activeChallengeNonce = nonce,
-                    connectedAtMillis = System.currentTimeMillis()
+                    connectedAtMillis = connectedAt
                 )
             )
-            _state.update {
-                it.copy(
+            _state.update { cur ->
+                if (!cur.activeWalletAddress.equals(checksum, ignoreCase = true)) {
+                    return@update cur
+                }
+                cur.copy(
                     activeWalletAddress = checksum,
                     hasLocalKeystoreSigner = false,
                     walletActivation = evaluated,
-                    walletSnapshot = walletSnap ?: it.walletSnapshot,
+                    walletSnapshot = walletSnap ?: cur.walletSnapshot?.takeIf { s ->
+                        s.address.equals(checksum, ignoreCase = true)
+                    },
                     isRefreshingChain = false,
                     chainError = chainIdRes.exceptionOrNull()?.localizedMessage
                 )
@@ -946,6 +1160,7 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
     fun disconnectWallet() {
         localWallet.disconnectWallet()
         signedRawTxCache = null
+        WalletConnectionStateStore.onDisconnected(getApplication())
         val hasStored = WalletManager.hasStoredEncryptedKey(getApplication())
         val disconnected = BaseMainnetWalletActivator.buildDisconnectedSession(hasStoredKeystoreKey = hasStored)
         _state.update { cur ->
@@ -969,7 +1184,15 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
     fun syncWalletAddress(address: String) {
         val clean = address.trim()
         if (AnikaIpLiquidatorConnectorEngine.isValidEvmAddress(clean)) {
-            _state.update { it.copy(activeWalletAddress = clean) }
+            val shared = WalletConnectionStateStore.onUiAddressEdited(clean)
+            _state.update { cur ->
+                cur.copy(
+                    activeWalletAddress = shared.activeAddress,
+                    walletSnapshot = cur.walletSnapshot?.takeIf { s ->
+                        s.address.equals(shared.activeAddress, ignoreCase = true)
+                    }
+                )
+            }
         }
     }
 
@@ -1030,9 +1253,21 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
     fun inspectBaseMainnetAndWallet() {
         viewModelScope.launch(Dispatchers.IO) {
             val wallet = _state.value.activeWalletAddress.ifBlank { AnikaConstants.FOUNDER_WALLET_ADDRESS }
-            _state.update { it.copy(isRefreshingChain = true, chainError = null) }
+            val expectedRev = WalletConnectionStateStore.currentRevision()
+            _state.update { cur ->
+                cur.copy(
+                    isRefreshingChain = true,
+                    walletSnapshot = cur.walletSnapshot?.takeIf { s ->
+                        s.address.equals(wallet, ignoreCase = true)
+                    },
+                    chainError = null
+                )
+            }
             val netRes = rpcClient.fetchNetworkStatus(BaseNetworkEnvironment.BASE_MAINNET)
             val walRes = rpcClient.fetchWalletSnapshot(wallet)
+            walRes.getOrNull()?.let { snap ->
+                WalletConnectionStateStore.onRpcSnapshotFetched(expectedRev, snap)
+            }
             val conRes = rpcClient.inspectContractOnNetwork(
                 BaseNetworkEnvironment.BASE_MAINNET,
                 AnikaConstants.GARCIA_CONTRACT_ADDRESS
@@ -1044,6 +1279,7 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
             ).firstOrNull()
 
             _state.update { cur ->
+                val addressStillCurrent = cur.activeWalletAddress.equals(wallet, ignoreCase = true)
                 val reportedChain = netRes.getOrNull()?.reportedChainId
                 val chainOk = BaseMainnetWalletActivator.verifyExclusiveMainnetChainId(reportedChain).isSuccess
                 val refreshedActivation = if (cur.walletActivation.mode != WalletConnectionMode.NONE) {
@@ -1059,13 +1295,22 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
                         chainIdVerified = if (reportedChain != null) chainOk else cur.walletActivation.chainIdVerified
                     )
                 }
+                val nextWalletSnapshot = if (addressStillCurrent) {
+                    walRes.getOrNull() ?: cur.walletSnapshot?.takeIf { s ->
+                        s.address.equals(wallet, ignoreCase = true)
+                    }
+                } else {
+                    cur.walletSnapshot?.takeIf { s ->
+                        s.address.equals(cur.activeWalletAddress, ignoreCase = true)
+                    }
+                }
                 cur.copy(
                     isRefreshingChain = false,
                     walletActivation = refreshedActivation,
                     networkStatus = netRes.getOrNull() ?: cur.networkStatus,
-                    walletSnapshot = walRes.getOrNull() ?: cur.walletSnapshot,
+                    walletSnapshot = nextWalletSnapshot,
                     catalogContractInspection = conRes.getOrNull() ?: cur.catalogContractInspection,
-                    chainError = err
+                    chainError = if (addressStillCurrent) err else cur.chainError
                 )
             }
             val blockStr = netRes.getOrNull()?.let { "block #${it.blockNumber} (${it.gasPriceGwei} gwei, chain ${it.reportedChainId ?: it.expectedChainId})" }
@@ -2390,8 +2635,25 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
 
     fun refreshDriveDocuments() {
         viewModelScope.launch(Dispatchers.IO) {
+            val unlocked = runCatching { driveManager.unlockAllVaultLockedDocuments() }.getOrDefault(0)
             val docs = driveManager.listDocuments()
-            _state.update { it.copy(driveDocuments = docs) }
+            _state.update {
+                it.copy(
+                    driveDocuments = docs,
+                    driveStatusMessage = if (unlocked > 0) {
+                        "Global Unlock migrated $unlocked legacy VAULT_LOCKED document(s) to unlocked owner management."
+                    } else {
+                        it.driveStatusMessage
+                    }
+                )
+            }
+            if (unlocked > 0) {
+                recordMuseAudit(
+                    "GLOBAL_DRIVE_UNLOCK",
+                    "IMPLEMENTED",
+                    "Unlocked $unlocked legacy VAULT_LOCKED document(s) in Nexus Encrypted Drive."
+                )
+            }
         }
     }
 
@@ -5614,7 +5876,8 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
             roomAssets = roomAssets,
             portfolioAssets = cur.portfolioAssets,
             cdpDeployments = cur.cdpDeployments,
-            importedSheetRecords = cur.universalImportedSheetAssets
+            importedSheetRecords = cur.universalImportedSheetAssets,
+            songIpRecords = cur.sunoSongIpRecords
         )
         val block = cur.networkStatus?.blockNumber
         val syncedProviders = cur.universalGatewayProviders.map { p ->
@@ -6027,6 +6290,310 @@ class MainnetExecutionViewModel(application: Application) : AndroidViewModel(app
             },
             onFailure = { err -> _state.update { it.copy(universalErrorMessage = err.message) } }
         )
+    }
+
+    // ==================== SUNO SONG-BY-SONG IP & TECHNOLOGY INVENTORY ====================
+
+    fun buildSunoIpTechActions(): SunoIpTechUiActions = SunoIpTechUiActions(
+        onSyncLiveSunoSource = ::syncLiveSunoSourceUrl,
+        onImportExternalPayload = ::importExternalSunoPayload,
+        onUpdateSongMetadata = ::updateSongIpMetadata,
+        onAddOrLinkTechnology = ::addOrLinkSongTechnology,
+        onAttachLocalAudioUri = ::attachAudioRefToSongIp,
+        onRunIntegrityCheck = ::runSunoInventoryIntegrityCheck,
+        onClearMessages = { _state.update { it.copy(sunoInventoryStatusMessage = null, sunoInventoryErrorMessage = null) } }
+    )
+
+    private fun loadSunoIpInventoryState() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val loaded = sunoIpStore.load().getOrNull()
+            val roomAssets = runCatching { database.assetDao().getAllOnce() }.getOrDefault(emptyList())
+            val (songs, techs) = SunoSongIpAndTechEngine.initializeOrReconcileInventory(
+                existingSongs = loaded?.songs.orEmpty(),
+                existingTechs = loaded?.technologies.orEmpty(),
+                roomAssets = roomAssets
+            )
+            val integrity = SunoSongIpAndTechEngine.analyzeIntegrity(songs, techs)
+            val snap = SunoIpInventorySnapshot(
+                savedAtMillis = System.currentTimeMillis(),
+                songs = songs,
+                technologies = techs,
+                importRuns = loaded?.importRuns.orEmpty()
+            )
+            sunoIpStore.save(snap)
+            _state.update {
+                it.copy(
+                    sunoSongIpRecords = songs,
+                    sunoTechRecords = techs,
+                    sunoImportRuns = snap.importRuns,
+                    sunoIntegrityReport = integrity
+                )
+            }
+            reconcileAllUniversalAssetsInternal(emitEvent = false)
+        }
+    }
+
+    private fun persistSunoIpInventoryState(
+        songs: List<SongIpAssetRecord>,
+        techs: List<TechnologyAssetRecord>,
+        runs: List<SunoCatalogImportRun>
+    ) {
+        val snap = SunoIpInventorySnapshot(
+            savedAtMillis = System.currentTimeMillis(),
+            songs = songs,
+            technologies = techs,
+            importRuns = runs.take(40)
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            sunoIpStore.save(snap)
+        }
+    }
+
+    fun syncLiveSunoSourceUrl(sourceUrl: String) {
+        val cleanUrl = sourceUrl.trim().ifBlank { SunoSongIpAndTechEngine.PRIMARY_SUNO_PROFILE_URL }
+        _state.update { it.copy(sunoLiveFetchBusy = true, sunoInventoryErrorMessage = null, sunoInventoryStatusMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val outcome = SunoProfileHttpFetcher.fetchPublicPage(cleanUrl)
+            val cur = _state.value
+            val (mergedSongs, mergedTechs, run) = if (outcome.parsedTracks.isNotEmpty()) {
+                SunoSongIpAndTechEngine.mergeExternalTracks(
+                    existingSongs = cur.sunoSongIpRecords,
+                    existingTechs = cur.sunoTechRecords,
+                    incoming = outcome.parsedTracks
+                )
+            } else {
+                val blockedRun = SunoCatalogImportRun(
+                    runId = "RUN-${UniversalPlatformFoundationEngine.sha256Hex("${outcome.fetchedAtMillis}|$cleanUrl").take(8).uppercase(Locale.US)}",
+                    sourceUrl = cleanUrl,
+                    timestampMillis = outcome.fetchedAtMillis,
+                    statusLabel = if (outcome.isBlockedByAntiBotOrAuth) "Blocked by Suno (Preserved Repo Truth)" else "No SSR Tracks Found",
+                    tracksDiscovered = 0,
+                    tracksImported = 0,
+                    tracksEnriched = 0,
+                    duplicatesSkipped = 0,
+                    blockedOrPendingDetail = outcome.statusDetail
+                )
+                Triple(cur.sunoSongIpRecords, cur.sunoTechRecords, blockedRun)
+            }
+            val nextRuns = listOf(run) + cur.sunoImportRuns.take(39)
+            val integrity = SunoSongIpAndTechEngine.analyzeIntegrity(mergedSongs, mergedTechs)
+            _state.update {
+                it.copy(
+                    sunoLiveFetchBusy = false,
+                    sunoSongIpRecords = mergedSongs,
+                    sunoTechRecords = mergedTechs,
+                    sunoImportRuns = nextRuns,
+                    sunoIntegrityReport = integrity,
+                    sunoInventoryStatusMessage = if (outcome.succeeded) outcome.statusDetail else null,
+                    sunoInventoryErrorMessage = if (!outcome.succeeded) outcome.statusDetail else null
+                )
+            }
+            persistSunoIpInventoryState(mergedSongs, mergedTechs, nextRuns)
+            appendUniversalEvent(
+                type = NexusEventType.EXTERNAL_PROVIDER_SYNC,
+                sourceModule = "SUNO_IP_INVENTORY",
+                summary = "Suno live check ($cleanUrl): ${run.statusLabel}"
+            )
+            recordMuseAudit("SUNO_LIVE_SYNC", if (outcome.succeeded) "CONFIRMED" else "PENDING", outcome.statusDetail)
+            reconcileAllUniversalAssetsInternal(emitEvent = false)
+        }
+    }
+
+    fun importExternalSunoPayload(rawPayload: String) {
+        val trimmed = rawPayload.trim()
+        if (trimmed.isEmpty()) {
+            _state.update { it.copy(sunoInventoryErrorMessage = "Paste a JSON array or CSV of Suno track metadata to merge.") }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val cur = _state.value
+            val parsedIncoming = mutableListOf<ParsedExternalSunoTrack>()
+            if (trimmed.startsWith("[")) {
+                val moshi = Moshi.Builder().build()
+                val mapType = Types.newParameterizedType(Map::class.java, String::class.java, Any::class.java)
+                val listType = Types.newParameterizedType(List::class.java, mapType)
+                val arr = runCatching { moshi.adapter<List<Map<String, Any?>>>(listType).fromJson(trimmed) }.getOrNull().orEmpty()
+                arr.forEach { obj ->
+                    val title = obj["title"]?.toString()?.trim().orEmpty()
+                    if (title.isNotBlank()) {
+                        parsedIncoming.add(
+                            ParsedExternalSunoTrack(
+                                sunoTrackId = obj["id"]?.toString()?.trim().orEmpty(),
+                                sourceUrl = obj["url"]?.toString()?.trim().orEmpty(),
+                                profileUrl = obj["profileUrl"]?.toString()?.trim().orEmpty().ifBlank { SunoSongIpAndTechEngine.PRIMARY_SUNO_PROFILE_URL },
+                                title = title,
+                                artist = obj["artist"]?.toString()?.trim().orEmpty().ifBlank { "@anikainc" },
+                                lyrics = obj["lyrics"]?.toString()?.trim().orEmpty(),
+                                audioUrl = obj["audioUrl"]?.toString()?.trim().orEmpty(),
+                                artworkUrl = obj["artworkUrl"]?.toString()?.trim().orEmpty(),
+                                createdDateIso = obj["createdDate"]?.toString()?.trim().orEmpty(),
+                                publishedDateIso = obj["publishedDate"]?.toString()?.trim().orEmpty(),
+                                bpm = (obj["bpm"] as? Number)?.toInt() ?: obj["bpm"]?.toString()?.toIntOrNull(),
+                                genre = obj["genre"]?.toString()?.trim().orEmpty(),
+                                runtime = obj["runtime"]?.toString()?.trim().orEmpty(),
+                                modelVersion = obj["model"]?.toString()?.trim().orEmpty(),
+                                productionDetails = obj["productionDetails"]?.toString()?.trim().orEmpty(),
+                                credits = obj["credits"]?.toString()?.trim().orEmpty(),
+                                viewsCount = (obj["views"] as? Number)?.toInt(),
+                                playsCount = (obj["plays"] as? Number)?.toInt(),
+                                likesCount = (obj["likes"] as? Number)?.toInt()
+                            )
+                        )
+                    }
+                }
+            } else {
+                val batch = SunoCatalogBulkImporter.parseAndPrepareBatch(trimmed, existingAssets = emptyList())
+                batch.importedEntities.forEach { e ->
+                    parsedIncoming.add(
+                        ParsedExternalSunoTrack(
+                            sunoTrackId = e.tokenSymbol,
+                            sourceUrl = "https://suno.com/@anikainc",
+                            title = e.title.substringBefore(" (").trim(),
+                            artist = "@anikainc"
+                        )
+                    )
+                }
+            }
+            if (parsedIncoming.isEmpty()) {
+                _state.update { it.copy(sunoInventoryErrorMessage = "No valid song records parsed from pasted JSON/CSV payload.") }
+                return@launch
+            }
+            val (mergedSongs, mergedTechs, run) = SunoSongIpAndTechEngine.mergeExternalTracks(
+                existingSongs = cur.sunoSongIpRecords,
+                existingTechs = cur.sunoTechRecords,
+                incoming = parsedIncoming
+            )
+            val nextRuns = listOf(run) + cur.sunoImportRuns.take(39)
+            val integrity = SunoSongIpAndTechEngine.analyzeIntegrity(mergedSongs, mergedTechs)
+            _state.update {
+                it.copy(
+                    sunoSongIpRecords = mergedSongs,
+                    sunoTechRecords = mergedTechs,
+                    sunoImportRuns = nextRuns,
+                    sunoIntegrityReport = integrity,
+                    sunoInventoryStatusMessage = run.statusLabel,
+                    sunoInventoryErrorMessage = null
+                )
+            }
+            persistSunoIpInventoryState(mergedSongs, mergedTechs, nextRuns)
+            reconcileAllUniversalAssetsInternal(emitEvent = false)
+        }
+    }
+
+    fun updateSongIpMetadata(
+        ipAssetId: String,
+        lyrics: String,
+        bpmRaw: String,
+        genre: String,
+        runtime: String,
+        productionDetails: String,
+        creationDateIso: String,
+        publicationDateIso: String,
+        relatedReleases: String
+    ) {
+        val cur = _state.value
+        val updatedSongs = SunoSongIpAndTechEngine.updateSongMetadata(
+            songs = cur.sunoSongIpRecords,
+            ipAssetId = ipAssetId,
+            lyrics = lyrics,
+            bpm = bpmRaw.trim().toIntOrNull(),
+            genre = genre,
+            runtime = runtime,
+            productionDetails = productionDetails,
+            creationDateIso = creationDateIso,
+            publicationDateIso = publicationDateIso,
+            relatedReleases = relatedReleases,
+            actor = cur.activeRole.label
+        )
+        val syncedTechs = SunoSongIpAndTechEngine.synchronizeBidirectionalLinks(updatedSongs, cur.sunoTechRecords)
+        val integrity = SunoSongIpAndTechEngine.analyzeIntegrity(updatedSongs, syncedTechs)
+        _state.update {
+            it.copy(
+                sunoSongIpRecords = updatedSongs,
+                sunoTechRecords = syncedTechs,
+                sunoIntegrityReport = integrity,
+                sunoInventoryStatusMessage = "Updated IP record $ipAssetId (history & SHA-256 checksum recorded).",
+                sunoInventoryErrorMessage = null
+            )
+        }
+        persistSunoIpInventoryState(updatedSongs, syncedTechs, cur.sunoImportRuns)
+        appendUniversalEvent(NexusEventType.ASSET_MODIFIED, "SUNO_IP_INVENTORY", "Updated Song IP metadata on $ipAssetId.", ipAssetId)
+        viewModelScope.launch(Dispatchers.IO) { reconcileAllUniversalAssetsInternal(emitEvent = false) }
+    }
+
+    fun addOrLinkSongTechnology(
+        targetSongIpId: String,
+        techIdInput: String,
+        nameInput: String,
+        descriptionInput: String,
+        classificationInput: String,
+        scope: TechScope,
+        evidenceRef: String
+    ) {
+        val cur = _state.value
+        SunoSongIpAndTechEngine.addOrLinkTechnologyToSong(
+            songs = cur.sunoSongIpRecords,
+            techs = cur.sunoTechRecords,
+            targetSongIpId = targetSongIpId,
+            techIdInput = techIdInput,
+            nameInput = nameInput,
+            descriptionInput = descriptionInput,
+            classificationInput = classificationInput,
+            scope = scope,
+            creatorAttribution = "Leonard / ANIKA INC (Garcia Sounds)",
+            evidenceRef = evidenceRef
+        ).fold(
+            onSuccess = { (nextSongs, nextTechs) ->
+                val integrity = SunoSongIpAndTechEngine.analyzeIntegrity(nextSongs, nextTechs)
+                _state.update {
+                    it.copy(
+                        sunoSongIpRecords = nextSongs,
+                        sunoTechRecords = nextTechs,
+                        sunoIntegrityReport = integrity,
+                        sunoInventoryStatusMessage = "Linked technology '$nameInput' (${scope.label}) to $targetSongIpId.",
+                        sunoInventoryErrorMessage = null
+                    )
+                }
+                persistSunoIpInventoryState(nextSongs, nextTechs, cur.sunoImportRuns)
+                appendUniversalEvent(NexusEventType.ASSET_MODIFIED, "SUNO_TECH_INVENTORY", "Linked tech '$nameInput' to $targetSongIpId.", targetSongIpId)
+            },
+            onFailure = { err ->
+                _state.update { it.copy(sunoInventoryErrorMessage = err.message ?: "Unable to link technology.") }
+            }
+        )
+    }
+
+    fun attachAudioRefToSongIp(catalogOrIpId: String, uriString: String) {
+        val cur = _state.value
+        val target = cur.sunoSongIpRecords.firstOrNull {
+            it.ipAssetId == catalogOrIpId || it.existingSunoCatalogId == catalogOrIpId || it.sunoTrackId == catalogOrIpId
+        } ?: return
+        val updatedSongs = SunoSongIpAndTechEngine.updateSongMetadata(
+            songs = cur.sunoSongIpRecords,
+            ipAssetId = target.ipAssetId,
+            audioSourceRef = uriString,
+            actor = "Audio Attachment"
+        )
+        val integrity = SunoSongIpAndTechEngine.analyzeIntegrity(updatedSongs, cur.sunoTechRecords)
+        _state.update {
+            it.copy(
+                sunoSongIpRecords = updatedSongs,
+                sunoIntegrityReport = integrity
+            )
+        }
+        persistSunoIpInventoryState(updatedSongs, cur.sunoTechRecords, cur.sunoImportRuns)
+    }
+
+    fun runSunoInventoryIntegrityCheck() {
+        val cur = _state.value
+        val report = SunoSongIpAndTechEngine.analyzeIntegrity(cur.sunoSongIpRecords, cur.sunoTechRecords)
+        _state.update {
+            it.copy(
+                sunoIntegrityReport = report,
+                sunoInventoryStatusMessage = "Integrity verified: ${report.totalSongs} songs · ${report.totalTechnologies} tech records · ${report.potentialDuplicates.size} duplicates · ${report.orphanTechLinks.size} orphan links.",
+                sunoInventoryErrorMessage = null
+            )
+        }
     }
 
     override fun onCleared() {

@@ -236,8 +236,9 @@ class NexusSuperBuildAcceptanceTest {
         assertTrue(DriveFilenameGuard.isWalletAuthorizedForDocument(ownerDoc, founderWallet))
         assertFalse(DriveFilenameGuard.isWalletAuthorizedForDocument(ownerDoc, otherWallet))
 
-        // Delete permissions: VAULT_LOCKED blocked even for owner; non-owner blocked on OWNER_ONLY
-        assertFalse(DriveFilenameGuard.canDeleteDocument(lockedDoc, founderWallet))
+        // Global Asset Unlock: owner can manage/delete legacy VAULT_LOCKED documents; non-owners remain blocked
+        assertTrue(DriveFilenameGuard.canDeleteDocument(lockedDoc, founderWallet))
+        assertFalse(DriveFilenameGuard.canDeleteDocument(lockedDoc, otherWallet))
         assertFalse(DriveFilenameGuard.canDeleteDocument(ownerDoc, otherWallet))
         assertTrue(DriveFilenameGuard.canDeleteDocument(ownerDoc, founderWallet))
     }

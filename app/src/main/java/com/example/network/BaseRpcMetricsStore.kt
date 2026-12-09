@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.atomic.AtomicLong
 
 data class RpcEndpointDescriptor(
     val name: String,
@@ -38,7 +39,7 @@ object BaseRpcMetricsStore {
     private val _gatewayTimeouts = MutableStateFlow(0)
     val gatewayTimeouts: StateFlow<Int> = _gatewayTimeouts.asStateFlow()
 
-    private var sequence = 0L
+    private val sequence = AtomicLong(0L)
 
     fun record(
         endpointUrl: String,
@@ -53,7 +54,7 @@ object BaseRpcMetricsStore {
             _gatewayTimeouts.update { it + 1 }
         }
         val entry = RpcNetworkObservation(
-            id = ++sequence,
+            id = sequence.incrementAndGet(),
             endpointUrl = endpointUrl,
             method = method,
             httpCode = httpCode,

@@ -21,7 +21,7 @@ enum class LoanCurrency(val symbol: String, val decimals: Int, val label: String
 }
 
 enum class CollateralHealthStatus(val label: String) {
-    UNLOCKED("UNLOCKED"),
+    UNLOCKED("UNLOCKED · AVAILABLE"),
     HEALTHY("HEALTHY"),
     WARNING_HIGH_LTV("HIGH LTV WARNING"),
     IN_GRACE_PERIOD("IN 14D GRACE PERIOD"),
@@ -42,10 +42,10 @@ data class IpCollateralPosition(
     val loanDrawnUsd: Double = 0.0,
     val currency: LoanCurrency = LoanCurrency.USDC,
     val annualInterestBps: Int = 800, // 8.00% APR reference
-    val lockedAtMillis: Long = System.currentTimeMillis(),
+    val lockedAtMillis: Long = 0L,
     val dueAtMillis: Long = 0L,
     val graceEndsAtMillis: Long = 0L,
-    val isLocked: Boolean = true,
+    val isLocked: Boolean = false,
     val isLiquidated: Boolean = false,
     val onChainTxHash: String? = null
 )
@@ -104,7 +104,8 @@ data class TreasuryReconciliationSummary(
     val availableCreditUsd: Double,
     val portfolioLtvPct: Double,
     val positionsInGracePeriod: Int,
-    val liquidatablePositions: Int
+    val liquidatablePositions: Int,
+    val unlockedAvailablePositions: Int = 0
 )
 
 data class LiquidationEvaluation(
@@ -380,6 +381,93 @@ object AnikaIpLiquidatorConnectorEngine {
         return Result.success(pos)
     }
 
+    /**
+     * Global Asset Unlock Directive: clears off-chain vault lock restrictions across all
+     * non-liquidated IP positions while preserving every record ID, owner, valuation, debt,
+     * and on-chain reference. Note: on-chain AnikaIPLiquidatorConnector contract locks require
+     * owner wallet signature via `releaseIPCollateral(bytes32)`.
+     */
+    fun unlockAllPositionsOffChain(
+        positions: List<IpCollateralPosition>
+    ): Pair<List<IpCollateralPosition>, Int> {
+        var unlockedCount = 0
+        val updated = positions.map { pos ->
+            if (pos.isLocked && !pos.isLiquidated) {
+                unlockedCount++
+                pos.copy(isLocked = false)
+            } else {
+                pos
+            }
+        }
+        return updated to unlockedCount
+    }
+
+    /**
+     * Global Asset Unlock Directive: registers or updates an IP collateral evaluation in the
+     * unlocked/available state (isLocked = false) so valuation and 50% LTV credit capacity are
+     * tracked without applying any off-chain vault lock restriction.
+     */
+    fun registerUnlockedCollateral(
+        existingPositions: List<IpCollateralPosition>,
+        recordId: String,
+        assetTitle: String,
+        assetRowId: Long?,
+        audioHash: String,
+        ownerAddress: String,
+        valuationUsd: Double,
+        currency: LoanCurrency,
+        ethUsdPrice: Double = DEFAULT_ETH_USD_PRICE,
+        txHash: String? = null
+    ): Result<IpCollateralPosition> {
+        val normalizedId = normalizeBytes32(recordId)
+        if (!isValidEvmAddress(ownerAddress)) {
+            return Result.failure(IllegalArgumentException("Valid 0x owner wallet address is required."))
+        }
+        if (!valuationUsd.isFinite() || valuationUsd <= 0.0) {
+            return Result.failure(IllegalArgumentException("Collateral valuation USD must be greater than zero."))
+        }
+        val existing = existingPositions.firstOrNull { it.recordId.equals(normalizedId, ignoreCase = true) }
+        if (existing?.isLiquidated == true) {
+            return Result.failure(
+                IllegalStateException("Position '${existing.assetTitle.ifBlank { normalizedId.take(12) }}' was already liquidated.")
+            )
+        }
+        val cleanTx = txHash?.trim()?.takeIf { it.isNotBlank() } ?: existing?.onChainTxHash
+        val pos = if (existing != null) {
+            existing.copy(
+                assetTitle = assetTitle.trim().ifBlank { existing.assetTitle },
+                assetRowId = assetRowId ?: existing.assetRowId,
+                audioHash = normalizeBytes32(audioHash),
+                ownerAddress = ownerAddress.trim(),
+                valuationWei = usdToWei(valuationUsd, ethUsdPrice),
+                valuationUsd = valuationUsd,
+                currency = currency,
+                isLocked = false,
+                onChainTxHash = cleanTx
+            )
+        } else {
+            IpCollateralPosition(
+                recordId = normalizedId,
+                assetTitle = assetTitle.trim().ifBlank { "IP Record ${normalizedId.take(10)}" },
+                assetRowId = assetRowId,
+                audioHash = normalizeBytes32(audioHash),
+                ownerAddress = ownerAddress.trim(),
+                valuationWei = usdToWei(valuationUsd, ethUsdPrice),
+                valuationUsd = valuationUsd,
+                loanDrawnWei = BigInteger.ZERO,
+                loanDrawnUsd = 0.0,
+                currency = currency,
+                lockedAtMillis = 0L,
+                dueAtMillis = 0L,
+                graceEndsAtMillis = 0L,
+                isLocked = false,
+                isLiquidated = false,
+                onChainTxHash = cleanTx
+            )
+        }
+        return Result.success(pos)
+    }
+
     fun drawLoan(
         position: IpCollateralPosition,
         amountUsd: Double,
@@ -387,8 +475,8 @@ object AnikaIpLiquidatorConnectorEngine {
         loanTermDays: Long = DEFAULT_LOAN_TERM_DAYS,
         nowMillis: Long = System.currentTimeMillis()
     ): Result<IpCollateralPosition> {
-        if (!position.isLocked || position.isLiquidated) {
-            return Result.failure(IllegalStateException("Collateral position must be locked before drawing a loan."))
+        if (position.isLiquidated) {
+            return Result.failure(IllegalStateException("Cannot draw loan on a liquidated position."))
         }
         if (!amountUsd.isFinite() || amountUsd <= 0.0) {
             return Result.failure(IllegalArgumentException("Loan drawdown must be greater than $0.00."))
@@ -421,8 +509,8 @@ object AnikaIpLiquidatorConnectorEngine {
         paymentUsd: Double,
         ethUsdPrice: Double = DEFAULT_ETH_USD_PRICE
     ): Result<Pair<IpCollateralPosition, Double>> {
-        if (!position.isLocked) {
-            return Result.failure(IllegalStateException("Position is not locked."))
+        if (position.isLiquidated) {
+            return Result.failure(IllegalStateException("Position has already been liquidated."))
         }
         if (position.loanDrawnUsd <= 0.0) {
             return Result.failure(IllegalStateException("No active loan balance to repay."))
@@ -471,11 +559,12 @@ object AnikaIpLiquidatorConnectorEngine {
         if (position.isLiquidated) {
             return LiquidationEvaluation(false, CollateralHealthStatus.LIQUIDATED, 0, 0, "ALREADY_LIQUIDATED")
         }
-        if (!position.isLocked) {
-            return LiquidationEvaluation(false, CollateralHealthStatus.UNLOCKED, 0, Int.MAX_VALUE, "NOT_LOCKED")
-        }
         if (position.loanDrawnUsd <= 0.004 || position.valuationUsd <= 0.0) {
-            return LiquidationEvaluation(false, CollateralHealthStatus.HEALTHY, 0, Int.MAX_VALUE, "NO_ACTIVE_DEBT")
+            return if (!position.isLocked) {
+                LiquidationEvaluation(false, CollateralHealthStatus.UNLOCKED, 0, Int.MAX_VALUE, "UNLOCKED_AVAILABLE")
+            } else {
+                LiquidationEvaluation(false, CollateralHealthStatus.HEALTHY, 0, Int.MAX_VALUE, "NO_ACTIVE_DEBT")
+            }
         }
         val ltvBps = ((position.loanDrawnUsd / position.valuationUsd) * BPS_DENOMINATOR).toInt()
         val liqThresholdUsd = position.valuationUsd * (LIQUIDATION_LTV_BPS.toDouble() / BPS_DENOMINATOR.toDouble())
@@ -573,6 +662,10 @@ object AnikaIpLiquidatorConnectorEngine {
                 DoubleEntryJournalLeg("1410", "Locked IP Collateral Vault ($tag)", true, rounded, FinanceEntryType.RESERVE, "DR Pledged IP collateral $shortId"),
                 DoubleEntryJournalLeg("1400", "Unencumbered IP Catalog Registry", false, rounded, FinanceEntryType.TRANSFER, "CR Reclass from unencumbered registry $shortId")
             )
+            "EVALUATE", "UNLOCK" -> listOf(
+                DoubleEntryJournalLeg("1400", "Unencumbered IP Catalog Registry ($tag)", true, rounded, FinanceEntryType.TRANSFER, "DR Unlocked & available IP valuation $shortId"),
+                DoubleEntryJournalLeg("1405", "Available IP Collateral Capacity ($tag)", false, rounded, FinanceEntryType.RESERVE, "CR Available collateral capacity memo $shortId")
+            )
             "DRAW" -> listOf(
                 DoubleEntryJournalLeg(if (position.currency == LoanCurrency.USDC) "1020" else "1030", "Treasury Cash · $tag Operating", true, rounded, FinanceEntryType.TRANSFER, "DR $tag loan drawdown against $shortId"),
                 DoubleEntryJournalLeg(if (position.currency == LoanCurrency.USDC) "2210" else "2220", "IP-Backed Notes Payable ($tag)", false, rounded, FinanceEntryType.RESERVE, "CR Secured credit liability $shortId")
@@ -598,7 +691,9 @@ object AnikaIpLiquidatorConnectorEngine {
         positions: List<IpCollateralPosition>,
         nowMillis: Long = System.currentTimeMillis()
     ): TreasuryReconciliationSummary {
-        val active = positions.filter { it.isLocked && !it.isLiquidated }
+        val active = positions.filter { !it.isLiquidated }
+        val lockedCount = active.count { it.isLocked }
+        val unlockedCount = active.count { !it.isLocked }
         val liquidatedCount = positions.count { it.isLiquidated }
         val totalValUsd = active.sumOf { it.valuationUsd }
         val maxCapUsd = computeLoanToValueLimit(totalValUsd, MAX_LTV_BPS)
@@ -609,7 +704,7 @@ object AnikaIpLiquidatorConnectorEngine {
         val evals = active.map { evaluateLiquidationStatus(it, nowMillis) }
         val ltvPct = if (totalValUsd > 0.0) (totalDebtUsd / totalValUsd) * 100.0 else 0.0
         return TreasuryReconciliationSummary(
-            totalLockedPositions = active.size,
+            totalLockedPositions = lockedCount,
             liquidatedPositions = liquidatedCount,
             totalCollateralValuationUsd = roundCents(totalValUsd),
             totalMaxBorrowCapacityUsd = roundCents(maxCapUsd),
@@ -619,7 +714,8 @@ object AnikaIpLiquidatorConnectorEngine {
             availableCreditUsd = roundCents((maxCapUsd - totalDebtUsd).coerceAtLeast(0.0)),
             portfolioLtvPct = roundCents(ltvPct),
             positionsInGracePeriod = evals.count { it.status == CollateralHealthStatus.IN_GRACE_PERIOD },
-            liquidatablePositions = evals.count { it.eligible }
+            liquidatablePositions = evals.count { it.eligible },
+            unlockedAvailablePositions = unlockedCount
         )
     }
 

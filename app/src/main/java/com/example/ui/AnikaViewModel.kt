@@ -98,13 +98,18 @@ import com.example.domain.Gsmc2CalldataAction
 import com.example.domain.IpLiquidatorAssetClass
 import com.example.domain.LiquidatorGoal
 import com.example.domain.LoanAuditEvent
+import com.example.audio.LivePlaybackState
+import com.example.audio.LiveSongPlaybackEngine
 import com.example.domain.LoanCurrency
+import com.example.domain.NexusStellarVaultAndLovableEngine
 import com.example.domain.SunoCatalogBulkImporter
+import com.example.domain.TxHashValidator
 import com.example.network.BaseRpcMetricsStore
 import com.example.network.CloudBridgeProbeResult
 import com.example.network.ContractInspectionResult
 import com.example.network.FactoryDeployPreflight
 import com.example.network.GoogleCloudBridgeProbeClient
+import com.example.network.LovablePlatformAdapter
 import com.example.network.RpcNetworkObservation
 import com.example.network.WalletChainSnapshot
 import com.example.ui.screens.AiStudioUiState
@@ -118,7 +123,10 @@ import com.example.util.AndroidAudioConverter
 import com.example.util.AndroidBuildProvenanceInspector
 import com.example.util.AndroidDeviceAndAudioInspector
 import com.example.util.AndroidHardwareLabInspector
+import com.example.util.AppBuilderCredentialVault
+import com.example.util.AppBuilderSecurityGuard
 import com.example.util.AppPrivateAuditFileLogger
+import com.example.util.CredentialProviderKey
 import com.google.firebase.ai.type.ThinkingLevel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.asStateFlow
@@ -130,12 +138,17 @@ import com.example.util.InspectedVideoMetadata
 import com.example.util.LocalNetworkQrUtils
 import com.example.util.RenderedHdMp4Artifact
 import com.example.wallet.AccountMatchStatus
+import com.example.wallet.BaseMainnetWalletActivator
 import com.example.wallet.BaseTelemetryResult
+import com.example.wallet.CoinbaseConnectionStatus
 import com.example.wallet.CoinbaseEip6963Probe
 import com.example.wallet.Eip6963EventType
 import com.example.wallet.SdkAccountMatcher
+import com.example.wallet.SharedWalletSession
 import com.example.wallet.WalletConnection
+import com.example.wallet.WalletConnectionStateStore
 import com.example.wallet.WalletManager
+import com.example.wallet.WalletProviderSource
 import com.example.wallet.WalletSdkDiagnosticState
 import com.example.wallet.WalletSessionState
 import com.example.worker.BaseRpcPingWorker
@@ -340,6 +353,12 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
     private val walletManager = WalletManager("https://mainnet.base.org")
     private val firestoreRepository = FirestoreRepository(application)
     private val cloudBridgeProbeClient = GoogleCloudBridgeProbeClient()
+    private val appCredentialVault = AppBuilderCredentialVault(application)
+    private val lovableAdapter = LovablePlatformAdapter()
+    private val liveSongPlayer = LiveSongPlaybackEngine(application)
+    val livePlaybackState: StateFlow<LivePlaybackState> = liveSongPlayer.playbackState
+    val liveTrackPlayCounts: StateFlow<Map<String, Int>> = liveSongPlayer.livePlayCounts
+    val attachedTrackAudioUris: StateFlow<Map<String, String>> = liveSongPlayer.attachedAudioUris
     private val liveChainState = MutableStateFlow(
         LiveChainUiState(
             firebaseUser = Firebase.auth.currentUser,
@@ -485,14 +504,80 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     private var garciaConversionJob: Job? = null
+    private var walletRefreshJob: Job? = null
+    private var diagnosticProbeJob: Job? = null
+    private val diagnosticProbeSeq = java.util.concurrent.atomic.AtomicLong(0L)
 
     init {
+        val initialSession = WalletConnectionStateStore.restorePersistedSession(application)
+        applySharedWalletSession(initialSession)
+        observeSharedWalletSession()
         BaseRpcPingWorker.schedulePeriodicPing(application)
         refreshLocalNetworkQr()
         refreshWalletAndContracts()
         pingAllRpcNodes()
         refreshBaseTelemetry()
-        runWalletAndEip6963Diagnostic()
+        refreshLovableConnectorPreviewFromVault()
+        syncAllAssetsAndSongsToVaultAndLedger()
+    }
+
+    private fun observeSharedWalletSession() {
+        viewModelScope.launch {
+            WalletConnectionStateStore.session.collect { shared ->
+                applySharedWalletSession(shared)
+            }
+        }
+    }
+
+    private fun applySharedWalletSession(shared: SharedWalletSession) {
+        val targetAddr = shared.activeAddress
+        val nativeAddr = walletManager.getActiveAddress()?.let {
+            BaseMainnetWalletActivator.normalizeAndChecksumAddress(it).getOrDefault(it)
+        }
+        val effectiveSdkAddr = shared.coinbaseSessionAddress
+            ?: shared.connectedProviderAddress
+            ?: nativeAddr
+        val effectiveSourceLabel = when {
+            shared.coinbaseSessionAddress != null -> WalletProviderSource.COINBASE_CALLBACK.label
+            shared.connectedProviderAddress != null -> shared.providerSource.label
+            nativeAddr != null -> WalletProviderSource.NATIVE_WEB3J_SIGNER.label
+            else -> "No active SDK session"
+        }
+        liveChainState.update { state ->
+            val nextSnapshot = when {
+                shared.rpcSnapshot != null &&
+                    shared.rpcSnapshot.address.equals(targetAddr, ignoreCase = true) -> shared.rpcSnapshot
+                state.walletSnapshot != null &&
+                    state.walletSnapshot.address.equals(targetAddr, ignoreCase = true) -> state.walletSnapshot
+                else -> null
+            }
+            val nextMatch = SdkAccountMatcher.evaluateAccountMatch(targetAddr, effectiveSdkAddr)
+            val nextCoinbaseStatus = when {
+                shared.coinbaseSessionAddress != null -> CoinbaseConnectionStatus.CONNECTED_READY
+                state.walletDiagnostic.coinbaseStatus == CoinbaseConnectionStatus.CONNECTED_READY &&
+                    shared.connectedProviderAddress == null -> {
+                    if (state.walletDiagnostic.coinbaseInstalled) {
+                        CoinbaseConnectionStatus.INSTALLED_AWAITING_SESSION
+                    } else {
+                        CoinbaseConnectionStatus.NOT_INSTALLED_WEB_BRIDGE
+                    }
+                }
+                else -> state.walletDiagnostic.coinbaseStatus
+            }
+            state.copy(
+                activeWalletAddress = targetAddr,
+                coinbaseSessionAddress = shared.coinbaseSessionAddress,
+                walletSnapshot = nextSnapshot,
+                walletDiagnostic = state.walletDiagnostic.copy(
+                    uiActiveAccount = targetAddr,
+                    sdkReportedAddress = effectiveSdkAddr,
+                    sdkSourceLabel = effectiveSourceLabel,
+                    matchStatus = nextMatch,
+                    coinbaseStatus = nextCoinbaseStatus,
+                    activeChainId = shared.chainId
+                )
+            )
+        }
     }
 
     fun refreshBaseTelemetry() {
@@ -522,12 +607,14 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateActiveWalletAddress(address: String) {
-        val trimmed = address.trim()
-        android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] updateActiveWalletAddress: '$trimmed'")
+        val shared = WalletConnectionStateStore.onUiAddressEdited(address)
+        val normalized = shared.activeAddress
+        android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] updateActiveWalletAddress: '$normalized'")
         liveChainState.update { state ->
+            val sdkAddr = shared.connectedProviderAddress ?: state.walletDiagnostic.sdkReportedAddress
             val match = SdkAccountMatcher.evaluateAccountMatch(
-                uiAddress = trimmed,
-                sdkAddress = state.walletDiagnostic.sdkReportedAddress
+                uiAddress = normalized,
+                sdkAddress = sdkAddr
             )
             val newEvent = CoinbaseEip6963Probe.nextEvent(
                 eventType = if (match == AccountMatchStatus.MISMATCH) {
@@ -536,19 +623,25 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                     Eip6963EventType.ACCOUNTS_CHANGED
                 },
                 providerRdns = "ui:activeAccount",
-                detail = "UI active account set to ${trimmed.ifBlank { "<empty>" }} (${match.label})",
-                accountAddress = trimmed
+                detail = "UI active account set to ${normalized.ifBlank { "<empty>" }} (${match.label})",
+                accountAddress = normalized
             )
+            val keepSnap = state.walletSnapshot?.takeIf {
+                it.address.equals(normalized, ignoreCase = true)
+            }
             state.copy(
-                activeWalletAddress = trimmed,
+                activeWalletAddress = normalized,
+                walletSnapshot = keepSnap,
+                walletError = if (keepSnap == null) null else state.walletError,
                 walletDiagnostic = state.walletDiagnostic.copy(
-                    uiActiveAccount = trimmed,
+                    uiActiveAccount = normalized,
+                    sdkReportedAddress = sdkAddr,
                     matchStatus = match,
                     eventLogs = (listOf(newEvent) + state.walletDiagnostic.eventLogs).take(50)
                 )
             )
         }
-        if (SdkAccountMatcher.isValidEvmAddress(trimmed)) {
+        if (SdkAccountMatcher.isValidEvmAddress(normalized)) {
             refreshWalletAndContracts()
         }
     }
@@ -558,27 +651,29 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshWalletAndContracts() {
-        val address = liveChainState.value.activeWalletAddress
+        val requestedAddress = liveChainState.value.activeWalletAddress.trim()
+        val expectedRev = WalletConnectionStateStore.currentRevision()
         val customAddr = liveChainState.value.customContractAddress
-        viewModelScope.launch {
+        walletRefreshJob?.cancel()
+        walletRefreshJob = viewModelScope.launch {
             liveChainState.update {
-                it.copy(isRefreshingWallet = true, isEvaluatingContracts = true, walletError = null)
-            }
-            // Use Web3j WalletConnection for direct balance and chain inspection
-            val web3Res = walletConnection.getWalletBalanceAndAssets(address)
-            val walletSnapshot = if (web3Res.isConnected) {
-                WalletChainSnapshot(
-                    address = web3Res.address,
-                    ethBalance = web3Res.ethBalance,
-                    weiBalance = web3Res.weiBalance,
-                    transactionCount = web3Res.nonce,
-                    latestBlockNumber = web3Res.blockNumber,
-                    endpointUsed = web3Res.rpcUrl
+                val keepSnap = it.walletSnapshot?.takeIf { snap ->
+                    snap.address.equals(requestedAddress, ignoreCase = true)
+                }
+                it.copy(
+                    isRefreshingWallet = true,
+                    isEvaluatingContracts = true,
+                    walletSnapshot = keepSnap,
+                    walletError = null
                 )
-            } else {
-                null
             }
-            val walletError = web3Res.errorMessage
+            // Route through BaseMainnetRpcClient (4-endpoint failover + pinned reads + metrics)
+            val walletResult = repository.fetchWalletSnapshot(requestedAddress)
+            val fetchedSnapshot = walletResult.getOrNull()
+            val walletError = walletResult.exceptionOrNull()?.localizedMessage
+            if (fetchedSnapshot != null) {
+                WalletConnectionStateStore.onRpcSnapshotFetched(expectedRev, fetchedSnapshot)
+            }
 
             val garciaRes = repository.inspectContract(
                 "Garcia Technology · Anika Inc",
@@ -593,20 +688,35 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 repository.inspectContract("Custom Contract", customAddr)
             }
-            val factoryPreflight = repository.estimateFactoryDeployment(address)
-            liveChainState.update {
-                it.copy(
-                    isRefreshingWallet = false,
+            val factoryPreflight = repository.estimateFactoryDeployment(requestedAddress)
+            var addressStillCurrent = false
+            liveChainState.update { current ->
+                val stillMatches = current.activeWalletAddress.trim()
+                    .equals(requestedAddress, ignoreCase = true)
+                addressStillCurrent = stillMatches
+                val nextWalletSnapshot = if (stillMatches) {
+                    fetchedSnapshot ?: current.walletSnapshot?.takeIf { snap ->
+                        snap.address.equals(requestedAddress, ignoreCase = true)
+                    }
+                } else {
+                    current.walletSnapshot?.takeIf { snap ->
+                        snap.address.equals(current.activeWalletAddress.trim(), ignoreCase = true)
+                    }
+                }
+                current.copy(
+                    isRefreshingWallet = if (stillMatches) false else current.isRefreshingWallet,
                     isEvaluatingContracts = false,
-                    walletSnapshot = walletSnapshot,
-                    walletError = walletError,
-                    garciaContract = garciaRes.getOrNull() ?: it.garciaContract,
-                    entryPointContract = entryRes.getOrNull() ?: it.entryPointContract,
+                    walletSnapshot = nextWalletSnapshot,
+                    walletError = if (stillMatches) walletError else current.walletError,
+                    garciaContract = garciaRes.getOrNull() ?: current.garciaContract,
+                    entryPointContract = entryRes.getOrNull() ?: current.entryPointContract,
                     customContractResult = customRes.getOrNull(),
-                    factoryPreflight = factoryPreflight
+                    factoryPreflight = if (stillMatches) factoryPreflight else current.factoryPreflight
                 )
             }
-            runWalletAndEip6963Diagnostic()
+            if (addressStillCurrent) {
+                runWalletAndEip6963Diagnostic()
+            }
         }
     }
 
@@ -1084,18 +1194,26 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun generateNativeWallet() {
         viewModelScope.launch {
-            val (address, privKey) = walletManager.generateNewWallet()
+            val (rawAddress, _) = walletManager.generateNewWallet()
+            val checksum = BaseMainnetWalletActivator.normalizeAndChecksumAddress(rawAddress)
+                .getOrDefault(rawAddress)
+            WalletConnectionStateStore.onLocalSignerActivated(
+                rawAddress = checksum,
+                source = WalletProviderSource.NATIVE_WEB3J_SIGNER,
+                context = getApplication()
+            )
             liveChainState.update {
                 it.copy(
+                    activeWalletAddress = checksum,
                     nativeWalletSession = WalletSessionState(
-                        address = address,
+                        address = checksum,
                         hasPrivateKey = true,
-                        statusMessage = "Generated new native keypair. PrivKey: ${privKey.take(8)}..."
+                        statusMessage = "Generated new native Web3j keypair for $checksum (private key held in memory only)."
                     )
                 )
             }
             refreshNativeWalletBalance()
-            runWalletAndEip6963Diagnostic()
+            refreshWalletAndContracts()
         }
     }
 
@@ -1103,18 +1221,26 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val res = walletManager.loadCredentialsFromPrivateKey(privateKeyHex)
             res.fold(
-                onSuccess = { address ->
+                onSuccess = { rawAddress ->
+                    val checksum = BaseMainnetWalletActivator.normalizeAndChecksumAddress(rawAddress)
+                        .getOrDefault(rawAddress)
+                    WalletConnectionStateStore.onLocalSignerActivated(
+                        rawAddress = checksum,
+                        source = WalletProviderSource.NATIVE_WEB3J_SIGNER,
+                        context = getApplication()
+                    )
                     liveChainState.update {
                         it.copy(
+                            activeWalletAddress = checksum,
                             nativeWalletSession = WalletSessionState(
-                                address = address,
+                                address = checksum,
                                 hasPrivateKey = true,
-                                statusMessage = "Successfully imported private key for $address"
+                                statusMessage = "Successfully imported signer for $checksum (private key held in memory only)."
                             )
                         )
                     }
                     refreshNativeWalletBalance()
-                    runWalletAndEip6963Diagnostic()
+                    refreshWalletAndContracts()
                 },
                 onFailure = { err ->
                     liveChainState.update {
@@ -1130,45 +1256,85 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun runWalletAndEip6963Diagnostic() {
-        viewModelScope.launch(Dispatchers.IO) {
+        diagnosticProbeJob?.cancel()
+        val seq = diagnosticProbeSeq.incrementAndGet()
+        diagnosticProbeJob = viewModelScope.launch(Dispatchers.IO) {
             liveChainState.update {
                 it.copy(walletDiagnostic = it.walletDiagnostic.copy(isProbing = true))
             }
-            val current = liveChainState.value
-            val rpcReachable = current.walletSnapshot != null ||
-                walletConnection.getBaseTelemetry().isSuccess
+            val beforeState = liveChainState.value
+            val probeAddress = beforeState.activeWalletAddress.trim()
+                .takeIf { SdkAccountMatcher.isValidEvmAddress(it) }
+                ?: AnikaConstants.FOUNDER_WALLET_ADDRESS
+            val hasMatchingSnapshot = beforeState.walletSnapshot != null &&
+                beforeState.walletSnapshot.address.equals(probeAddress, ignoreCase = true)
+            val rpcReachable = hasMatchingSnapshot ||
+                repository.fetchWalletSnapshot(probeAddress).isSuccess
+
+            if (diagnosticProbeSeq.get() != seq) return@launch
+
+            // Re-read fresh state AFTER network I/O so an incoming Coinbase callback
+            // or wallet switch is never overwritten by a stale pre-I/O capture.
+            val latest = liveChainState.value
+            val shared = WalletConnectionStateStore.session.value
+            val effectiveCoinbase = shared.coinbaseSessionAddress ?: latest.coinbaseSessionAddress
+            val effectiveExternal = shared.externalConnectedAddress
             val probe = CoinbaseEip6963Probe.probeDeviceEnvironment(
                 context = getApplication(),
-                uiActiveAccount = current.activeWalletAddress,
-                coinbaseSessionAddress = current.coinbaseSessionAddress,
+                uiActiveAccount = latest.activeWalletAddress,
+                coinbaseSessionAddress = effectiveCoinbase,
                 nativeSignerAddress = walletManager.getActiveAddress(),
                 baseRpcReachable = rpcReachable,
-                activeChainId = AnikaConstants.BASE_CHAIN_ID
+                activeChainId = shared.chainId,
+                externalConnectedAddress = effectiveExternal
             )
-            android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] runWalletAndEip6963Diagnostic probe completed. sdkReportedAddress='${probe.sdkReportedAddress}', uiActiveAccount='${current.activeWalletAddress}', matchStatus='${probe.matchStatus.label}'")
+            android.util.Log.i(
+                "CoinbaseWallet",
+                "[AnikaViewModel] runWalletAndEip6963Diagnostic probe #$seq completed. sdkReportedAddress='${probe.sdkReportedAddress}', uiActiveAccount='${latest.activeWalletAddress}', matchStatus='${probe.matchStatus.label}'"
+            )
             liveChainState.update { state ->
+                if (diagnosticProbeSeq.get() != seq) return@update state
+                val liveShared = WalletConnectionStateStore.session.value
+                val liveCoinbase = liveShared.coinbaseSessionAddress ?: state.coinbaseSessionAddress
+                val liveSdkAddress = liveCoinbase
+                    ?: liveShared.connectedProviderAddress
+                    ?: probe.sdkReportedAddress
+                val liveSourceLabel = when {
+                    liveCoinbase != null -> WalletProviderSource.COINBASE_CALLBACK.label
+                    liveShared.connectedProviderAddress != null -> liveShared.providerSource.label
+                    else -> probe.sdkSourceLabel
+                }
+                val liveCoinbaseStatus = if (liveCoinbase != null) {
+                    CoinbaseConnectionStatus.CONNECTED_READY
+                } else {
+                    probe.coinbaseStatus
+                }
                 val combinedLogs = (probe.emittedEvents.reversed() + state.walletDiagnostic.eventLogs).take(50)
-                // If the probe discovered a valid SDK reported address (e.g. from Coinbase or Web3j) and UI address was empty, auto-propagate
-                val targetAddress = if (state.activeWalletAddress.isBlank() && !probe.sdkReportedAddress.isNullOrBlank() && SdkAccountMatcher.isValidEvmAddress(probe.sdkReportedAddress)) {
-                    android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] Auto-propagating discovered SDK address '${probe.sdkReportedAddress}' to activeWalletAddress")
-                    probe.sdkReportedAddress
+                val targetAddress = if (
+                    state.activeWalletAddress.isBlank() &&
+                    !liveSdkAddress.isNullOrBlank() &&
+                    SdkAccountMatcher.isValidEvmAddress(liveSdkAddress)
+                ) {
+                    android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] Auto-propagating discovered SDK address '$liveSdkAddress' to activeWalletAddress")
+                    liveSdkAddress
                 } else {
                     state.activeWalletAddress
                 }
                 state.copy(
                     activeWalletAddress = targetAddress,
+                    coinbaseSessionAddress = liveCoinbase,
                     walletDiagnostic = state.walletDiagnostic.copy(
-                        coinbaseStatus = probe.coinbaseStatus,
+                        coinbaseStatus = liveCoinbaseStatus,
                         coinbaseInstalled = probe.coinbaseInstalled,
                         coinbasePackageName = probe.coinbasePackageName,
                         coinbaseVersionName = probe.coinbaseVersionName,
                         canResolveDeepLink = probe.canResolveDeepLink,
                         baseRpcReachable = rpcReachable,
-                        activeChainId = AnikaConstants.BASE_CHAIN_ID,
+                        activeChainId = liveShared.chainId,
                         uiActiveAccount = targetAddress,
-                        sdkReportedAddress = probe.sdkReportedAddress,
-                        sdkSourceLabel = probe.sdkSourceLabel,
-                        matchStatus = SdkAccountMatcher.evaluateAccountMatch(targetAddress, probe.sdkReportedAddress),
+                        sdkReportedAddress = liveSdkAddress,
+                        sdkSourceLabel = liveSourceLabel,
+                        matchStatus = SdkAccountMatcher.evaluateAccountMatch(targetAddress, liveSdkAddress),
                         announcedProviders = probe.announcedProviders,
                         eventLogs = combinedLogs,
                         lastCheckedAtMs = System.currentTimeMillis(),
@@ -1180,34 +1346,47 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun handleCoinbaseCallbackAddress(address: String?) {
-        val clean = address?.trim().orEmpty()
-        android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] handleCoinbaseCallbackAddress received: '$address' (clean: '$clean')")
-        if (!SdkAccountMatcher.isValidEvmAddress(clean)) {
-            android.util.Log.e("CoinbaseWallet", "[AnikaViewModel] Address '$clean' is not a valid EVM address! Skipping callback handling.")
+        val raw = address?.trim().orEmpty()
+        android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] handleCoinbaseCallbackAddress received: '$address'")
+        val session = WalletConnectionStateStore.onCoinbaseCallbackConnected(
+            rawAddress = raw,
+            context = getApplication()
+        ).getOrElse { err ->
+            android.util.Log.e("CoinbaseWallet", "[AnikaViewModel] Address '$raw' rejected: ${err.message}")
             return
         }
+        val checksum = session.activeAddress
+        diagnosticProbeJob?.cancel()
+        diagnosticProbeSeq.incrementAndGet()
         val connectEvent = CoinbaseEip6963Probe.nextEvent(
             eventType = Eip6963EventType.CONNECT,
             providerRdns = CoinbaseEip6963Probe.COINBASE_RDNS,
-            detail = "Coinbase Wallet callback returned address $clean",
-            accountAddress = clean
+            detail = "Coinbase Wallet callback linked address $checksum",
+            accountAddress = checksum
         )
-        android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] Propagating address '$clean' to activeWalletAddress, coinbaseSessionAddress, and UI state.")
+        android.util.Log.i("CoinbaseWallet", "[AnikaViewModel] Propagating checksum address '$checksum' to shared store and UI state.")
         liveChainState.update { state ->
+            val keepSnap = state.walletSnapshot?.takeIf {
+                it.address.equals(checksum, ignoreCase = true)
+            }
             state.copy(
-                activeWalletAddress = clean,
-                coinbaseSessionAddress = clean,
-                statusBanner = "Coinbase SDK session linked: ${clean.take(10)}...",
+                activeWalletAddress = checksum,
+                coinbaseSessionAddress = checksum,
+                walletSnapshot = keepSnap,
+                walletError = null,
+                statusBanner = "Coinbase Wallet session linked: ${checksum.take(10)}...",
                 walletDiagnostic = state.walletDiagnostic.copy(
-                    uiActiveAccount = clean,
-                    sdkReportedAddress = clean,
+                    coinbaseStatus = CoinbaseConnectionStatus.CONNECTED_READY,
+                    uiActiveAccount = checksum,
+                    sdkReportedAddress = checksum,
+                    sdkSourceLabel = WalletProviderSource.COINBASE_CALLBACK.label,
                     matchStatus = AccountMatchStatus.MATCH,
                     eventLogs = (listOf(connectEvent) + state.walletDiagnostic.eventLogs).take(50)
                 )
             )
         }
+        // refreshWalletAndContracts() fetches pinned RPC snapshot and chains runWalletAndEip6963Diagnostic() once
         refreshWalletAndContracts()
-        runWalletAndEip6963Diagnostic()
     }
 
     fun logCoinbaseLaunchRequest() {
@@ -1226,20 +1405,30 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun syncUiAccountToSdkAddress() {
-        val sdkAddr = liveChainState.value.walletDiagnostic.sdkReportedAddress ?: return
+        val rawSdkAddr = WalletConnectionStateStore.session.value.connectedProviderAddress
+            ?: liveChainState.value.walletDiagnostic.sdkReportedAddress
+            ?: return
+        val checksum = BaseMainnetWalletActivator.normalizeAndChecksumAddress(rawSdkAddr)
+            .getOrDefault(rawSdkAddr.trim())
+        WalletConnectionStateStore.onUiAddressEdited(checksum)
         val syncEvent = CoinbaseEip6963Probe.nextEvent(
             eventType = Eip6963EventType.SDK_ACCOUNT_SYNC,
             providerRdns = "ui:sync",
-            detail = "Synchronized UI active account to SDK-reported address $sdkAddr",
-            accountAddress = sdkAddr
+            detail = "Synchronized UI active account to SDK-reported address $checksum",
+            accountAddress = checksum
         )
         liveChainState.update { state ->
+            val keepSnap = state.walletSnapshot?.takeIf {
+                it.address.equals(checksum, ignoreCase = true)
+            }
             state.copy(
-                activeWalletAddress = sdkAddr,
-                statusBanner = "Synced UI wallet address to SDK: ${sdkAddr.take(10)}...",
+                activeWalletAddress = checksum,
+                walletSnapshot = keepSnap,
+                statusBanner = "Synced UI wallet address to SDK: ${checksum.take(10)}...",
                 walletDiagnostic = state.walletDiagnostic.copy(
-                    uiActiveAccount = sdkAddr,
-                    matchStatus = SdkAccountMatcher.evaluateAccountMatch(sdkAddr, sdkAddr),
+                    uiActiveAccount = checksum,
+                    sdkReportedAddress = checksum,
+                    matchStatus = SdkAccountMatcher.evaluateAccountMatch(checksum, checksum),
                     eventLogs = (listOf(syncEvent) + state.walletDiagnostic.eventLogs).take(50)
                 )
             )
@@ -4033,40 +4222,64 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
             val recordId = resolveAssetRecordId(asset)
             val audioHash = AnikaIpLiquidatorConnectorEngine.normalizeBytes32(asset.sha256Digest.ifBlank { asset.title })
             val owner = uiState.value.chain.activeWalletAddress.ifBlank { AnikaConstants.FOUNDER_WALLET_ADDRESS }
+            val cleanTx = txHashRaw.trim()
+            val hasConfirmedOnChainProof =
+                AnikaIpLiquidatorConnectorEngine.isValidEvmAddress(st.connectorContractAddress) &&
+                    TxHashValidator.isValidBaseTxHash(cleanTx)
 
-            val lockedRes = AnikaIpLiquidatorConnectorEngine.lockPosition(
-                existingPositions = st.positions,
-                recordId = recordId,
-                assetTitle = asset.title,
-                assetRowId = asset.id,
-                audioHash = audioHash,
-                ownerAddress = owner,
-                valuationUsd = valuationUsd,
-                currency = st.selectedCurrency,
-                ethUsdPrice = st.ethUsdPrice,
-                txHash = txHashRaw.trim().ifBlank { null }
-            )
-            lockedRes.fold(
+            val positionRes = if (hasConfirmedOnChainProof) {
+                AnikaIpLiquidatorConnectorEngine.lockPosition(
+                    existingPositions = st.positions,
+                    recordId = recordId,
+                    assetTitle = asset.title,
+                    assetRowId = asset.id,
+                    audioHash = audioHash,
+                    ownerAddress = owner,
+                    valuationUsd = valuationUsd,
+                    currency = st.selectedCurrency,
+                    ethUsdPrice = st.ethUsdPrice,
+                    txHash = cleanTx
+                )
+            } else {
+                AnikaIpLiquidatorConnectorEngine.registerUnlockedCollateral(
+                    existingPositions = st.positions,
+                    recordId = recordId,
+                    assetTitle = asset.title,
+                    assetRowId = asset.id,
+                    audioHash = audioHash,
+                    ownerAddress = owner,
+                    valuationUsd = valuationUsd,
+                    currency = st.selectedCurrency,
+                    ethUsdPrice = st.ethUsdPrice,
+                    txHash = cleanTx.ifBlank { null }
+                )
+            }
+            positionRes.fold(
                 onSuccess = { pos ->
                     val calldata = AnikaIpLiquidatorConnectorEngine.encodeVerifyAndLockIp(recordId, pos.valuationWei).getOrNull()
                     val target = st.connectorContractAddress.ifBlank { st.catalogContractAddress }
                     val eip681 = calldata?.let {
                         AnikaIpLiquidatorConnectorEngine.buildEip681Uri(target, it, chainId = _baseDevState.value.activeNetwork.chainId)
                     }
-                    val plan = AnikaIpLiquidatorConnectorEngine.buildDoubleEntryJournal("LOCK", pos, pos.valuationUsd)
+                    val actionCode = if (pos.isLocked) "LOCK" else "EVALUATE"
+                    val plan = AnikaIpLiquidatorConnectorEngine.buildDoubleEntryJournal(actionCode, pos, pos.valuationUsd)
                     repository.postDoubleEntryJournal(plan)
 
                     val ev = LoanAuditEvent(
-                        id = "lock-${System.currentTimeMillis()}",
+                        id = "eval-${System.currentTimeMillis()}",
                         recordId = pos.recordId,
                         assetTitle = pos.assetTitle,
-                        eventType = "LOCK",
+                        eventType = actionCode,
                         currency = pos.currency,
                         amountDisplay = "$${String.format(java.util.Locale.US, "%.2f", pos.valuationUsd)}",
                         amountUsd = pos.valuationUsd,
-                        remainingDebtUsd = 0.0,
+                        remainingDebtUsd = pos.loanDrawnUsd,
                         txHash = pos.onChainTxHash,
-                        detail = "DR 1410 / CR 1400 posted · Max 50% LTV $${String.format(java.util.Locale.US, "%.2f", AnikaIpLiquidatorConnectorEngine.computeLoanToValueLimit(pos.valuationUsd))}"
+                        detail = if (pos.isLocked) {
+                            "Verified on-chain collateral lock · DR 1410 / CR 1400 · Max 50% LTV $${String.format(java.util.Locale.US, "%.2f", AnikaIpLiquidatorConnectorEngine.computeLoanToValueLimit(pos.valuationUsd))}"
+                        } else {
+                            "UNLOCKED · AVAILABLE (no auto-lock) · Max 50% LTV $${String.format(java.util.Locale.US, "%.2f", AnikaIpLiquidatorConnectorEngine.computeLoanToValueLimit(pos.valuationUsd))} · Calldata staged for optional owner signature"
+                        }
                     )
                     _workbenchState.update { cur ->
                         cur.copy(
@@ -4076,7 +4289,11 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                                 lastEncodedCalldata = calldata,
                                 lastEncodedAction = "verifyAndLockIP(bytes32,uint256)",
                                 lastEip681Uri = eip681,
-                                statusMessage = "Locked '${pos.assetTitle}' (${pos.currency.symbol}) & posted balanced double-entry journal (${plan.referenceCode}).",
+                                statusMessage = if (pos.isLocked) {
+                                    "Recorded verified on-chain lock for '${pos.assetTitle}' (${pos.currency.symbol}) & posted journal (${plan.referenceCode})."
+                                } else {
+                                    "Evaluated '${pos.assetTitle}' as UNLOCKED · AVAILABLE (${pos.currency.symbol}) with zero off-chain lock; EIP-681 calldata staged (${plan.referenceCode})."
+                                },
                                 errorMessage = null
                             )
                         )
@@ -4200,45 +4417,90 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val st = _workbenchState.value.connector
             val pos = st.positions.firstOrNull { it.recordId.equals(recordId, ignoreCase = true) } ?: return@launch
-            AnikaIpLiquidatorConnectorEngine.releaseCollateral(pos).fold(
-                onSuccess = { updated ->
-                    val calldata = AnikaIpLiquidatorConnectorEngine.encodeReleaseIpCollateral(recordId)
-                    val target = st.connectorContractAddress.ifBlank { st.catalogContractAddress }
-                    val eip681 = AnikaIpLiquidatorConnectorEngine.buildEip681Uri(target, calldata, chainId = _baseDevState.value.activeNetwork.chainId)
-                    val plan = AnikaIpLiquidatorConnectorEngine.buildDoubleEntryJournal("RELEASE", updated, updated.valuationUsd)
-                    repository.postDoubleEntryJournal(plan)
-
-                    val ev = LoanAuditEvent(
-                        id = "rel-${System.currentTimeMillis()}",
-                        recordId = updated.recordId,
-                        assetTitle = updated.assetTitle,
-                        eventType = "RELEASE",
-                        currency = updated.currency,
-                        amountDisplay = "$${String.format(java.util.Locale.US, "%.2f", updated.valuationUsd)}",
-                        amountUsd = updated.valuationUsd,
-                        remainingDebtUsd = 0.0,
-                        detail = "Debt cleared · DR 1400 / CR 1410"
-                    )
-                    _workbenchState.update { cur ->
-                        cur.copy(
-                            connector = cur.connector.copy(
-                                positions = cur.connector.positions.map { if (it.recordId.equals(recordId, ignoreCase = true)) updated else it },
-                                auditEvents = listOf(ev) + cur.connector.auditEvents,
-                                lastEncodedCalldata = calldata,
-                                lastEncodedAction = "releaseIPCollateral(bytes32)",
-                                lastEip681Uri = eip681,
-                                statusMessage = "Released IP collateral lock for '${updated.assetTitle}'.",
-                                errorMessage = null
-                            )
+            if (pos.loanDrawnUsd > 0.004 || pos.loanDrawnWei > java.math.BigInteger.ZERO) {
+                _workbenchState.update { cur ->
+                    cur.copy(
+                        connector = cur.connector.copy(
+                            errorMessage = "Active loan balance of $${String.format(java.util.Locale.US, "%.2f", pos.loanDrawnUsd)} must be repaid before on-chain collateral release.",
+                            statusMessage = null
                         )
-                    }
-                },
-                onFailure = { err ->
-                    _workbenchState.update { cur ->
-                        cur.copy(connector = cur.connector.copy(errorMessage = err.message, statusMessage = null))
-                    }
+                    )
                 }
+                return@launch
+            }
+            val calldata = AnikaIpLiquidatorConnectorEngine.encodeReleaseIpCollateral(recordId)
+            val target = st.connectorContractAddress.ifBlank { st.catalogContractAddress }
+            val eip681 = AnikaIpLiquidatorConnectorEngine.buildEip681Uri(target, calldata, chainId = _baseDevState.value.activeNetwork.chainId)
+            val updated = pos.copy(isLocked = false)
+            if (pos.isLocked) {
+                val plan = AnikaIpLiquidatorConnectorEngine.buildDoubleEntryJournal("RELEASE", updated, updated.valuationUsd)
+                repository.postDoubleEntryJournal(plan)
+            }
+            val ev = LoanAuditEvent(
+                id = "rel-${System.currentTimeMillis()}",
+                recordId = updated.recordId,
+                assetTitle = updated.assetTitle,
+                eventType = "RELEASE",
+                currency = updated.currency,
+                amountDisplay = "$${String.format(java.util.Locale.US, "%.2f", updated.valuationUsd)}",
+                amountUsd = updated.valuationUsd,
+                remainingDebtUsd = 0.0,
+                detail = if (pos.isLocked) "Debt cleared · DR 1400 / CR 1410 · EIP-681 releaseIPCollateral staged" else "Already unlocked off-chain · EIP-681 releaseIPCollateral staged for owner signature"
             )
+            _workbenchState.update { cur ->
+                cur.copy(
+                    connector = cur.connector.copy(
+                        positions = cur.connector.positions.map { if (it.recordId.equals(recordId, ignoreCase = true)) updated else it },
+                        auditEvents = listOf(ev) + cur.connector.auditEvents,
+                        lastEncodedCalldata = calldata,
+                        lastEncodedAction = "releaseIPCollateral(bytes32)",
+                        lastEip681Uri = eip681,
+                        statusMessage = if (pos.isLocked) {
+                            "Unlocked '${updated.assetTitle}' off-chain & staged releaseIPCollateral(bytes32) for owner wallet signature."
+                        } else {
+                            "'${updated.assetTitle}' is UNLOCKED · AVAILABLE off-chain; staged releaseIPCollateral(bytes32) calldata if an on-chain contract lock exists."
+                        },
+                        errorMessage = null
+                    )
+                )
+            }
+        }
+    }
+
+    fun unlockAllVaultPositionsGlobal() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val st = _workbenchState.value.connector
+            val (unlockedPositions, unlockedCount) = AnikaIpLiquidatorConnectorEngine.unlockAllPositionsOffChain(st.positions)
+            val note = if (unlockedCount > 0) {
+                "Global Asset Unlock: unlocked $unlockedCount vaulted position(s) to UNLOCKED · AVAILABLE (all IDs, valuations, debt & history preserved)."
+            } else {
+                "All ${unlockedPositions.size} vaulted position(s) are already UNLOCKED · AVAILABLE (zero auto-lock active)."
+            }
+            repository.recordVaultAuditEvent(
+                action = "GLOBAL_ASSET_UNLOCK",
+                detail = note
+            )
+            val ev = LoanAuditEvent(
+                id = "unlock-all-${System.currentTimeMillis()}",
+                recordId = st.vaultDisplayId,
+                assetTitle = "${unlockedPositions.size} Vault Assets",
+                eventType = "GLOBAL_UNLOCK",
+                currency = st.selectedCurrency,
+                amountDisplay = "$unlockedCount unlocked",
+                amountUsd = unlockedPositions.sumOf { it.valuationUsd },
+                remainingDebtUsd = unlockedPositions.sumOf { it.loanDrawnUsd },
+                detail = note
+            )
+            _workbenchState.update { cur ->
+                cur.copy(
+                    connector = cur.connector.copy(
+                        positions = unlockedPositions,
+                        auditEvents = listOf(ev) + cur.connector.auditEvents.take(40),
+                        statusMessage = note,
+                        errorMessage = null
+                    )
+                )
+            }
         }
     }
 
@@ -4307,6 +4569,7 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             }
+            syncAllAssetsAndSongsToVaultAndLedger()
         }
     }
 
@@ -4330,6 +4593,7 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             }
+            syncAllAssetsAndSongsToVaultAndLedger()
         }
     }
 
@@ -4361,7 +4625,311 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             }
+            syncAllAssetsAndSongsToVaultAndLedger()
         }
+    }
+
+    fun startFreshNexusStellarVault() {
+        viewModelScope.launch {
+            val st = _workbenchState.value.connector
+            val archive = NexusStellarVaultAndLovableEngine.buildSessionArchive(
+                sessionNumber = st.vaultSessionNumber,
+                positions = st.positions,
+                boundFullContractAddress = st.connectorContractAddress
+            )
+            val nextSession = st.vaultSessionNumber + 1
+            val auditEv = LoanAuditEvent(
+                id = "fresh-${System.currentTimeMillis()}",
+                recordId = AnikaConstants.NEXUS_STELLAR_VAULT_DISPLAY_ID,
+                assetTitle = "${AnikaConstants.NEXUS_STELLAR_VAULT_NAME} #$nextSession",
+                eventType = "START_FRESH_VAULT",
+                currency = st.selectedCurrency,
+                amountDisplay = "${archive.archivedPositionCount} archived",
+                amountUsd = archive.archivedCollateralUsd,
+                remainingDebtUsd = 0.0,
+                detail = "Archived Session #${archive.sessionNumber} (${archive.archivedPositionCount} pos, $${String.format(java.util.Locale.US, "%.2f", archive.archivedCollateralUsd)}); initialized Fresh Vault #$nextSession."
+            )
+            repository.recordVaultAuditEvent(
+                action = "START_FRESH_VAULT",
+                detail = auditEv.detail
+            )
+            _workbenchState.update { cur ->
+                cur.copy(
+                    goals = emptyList(),
+                    pledges = emptyList(),
+                    tokenizationRecords = emptyList(),
+                    liquidatorMessage = "Started Fresh ${AnikaConstants.NEXUS_STELLAR_VAULT_NAME} Session #$nextSession (${AnikaConstants.NEXUS_STELLAR_VAULT_DISPLAY_ID}).",
+                    liquidatorError = null,
+                    connector = cur.connector.copy(
+                        vaultSessionNumber = nextSession,
+                        archivedSessions = listOf(archive) + cur.connector.archivedSessions,
+                        positions = emptyList(),
+                        auditEvents = listOf(auditEv) + cur.connector.auditEvents,
+                        lastVaultSyncSummary = "Fresh Vault #$nextSession active · Tap 'Sync All Assets & Songs' to populate all songs & IP into the fresh vault.",
+                        statusMessage = "Started fresh ${AnikaConstants.NEXUS_STELLAR_VAULT_NAME} (#$nextSession · ${AnikaConstants.NEXUS_STELLAR_VAULT_DISPLAY_ID}).",
+                        errorMessage = null
+                    )
+                )
+            }
+        }
+    }
+
+    fun syncAllAssetsAndSongsToVaultAndLedger() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _workbenchState.update { st ->
+                st.copy(connector = st.connector.copy(isSyncingAllVaultAndTxs = true, errorMessage = null))
+            }
+            val owner = liveChainState.value.activeWalletAddress.ifBlank { AnikaConstants.FOUNDER_WALLET_ADDRESS }
+            repository.loadFounderPresetsIfEmpty()
+            repository.syncPublicSunoCatalogToRegistry(ownerWallet = owner)
+
+            val allAssets = repository.getAssetsOnce()
+            val allTxs = repository.getTrackedTransactionsOnce()
+            val conn = _workbenchState.value.connector
+            val targetContract = conn.connectorContractAddress.takeIf {
+                AnikaIpLiquidatorConnectorEngine.isValidEvmAddress(it)
+            } ?: conn.catalogContractAddress
+
+            val plan = NexusStellarVaultAndLovableEngine.planFullSyncToVaultAndTransactions(
+                assets = allAssets,
+                existingPositions = conn.positions,
+                existingTransactions = allTxs,
+                ownerWallet = owner,
+                targetContractAddress = targetContract,
+                currency = conn.selectedCurrency,
+                ethUsdPrice = conn.ethUsdPrice
+            )
+
+            val insertedTxs = repository.insertTrackedTransactionsBatch(plan.missingTransactionRows)
+            val totalTxsAfter = allTxs.size + insertedTxs
+            val unlockSuffix = if (plan.unlockedExistingCount > 0) {
+                " · ${plan.unlockedExistingCount} legacy lock(s) unlocked"
+            } else {
+                ""
+            }
+            val summary = "Synced ${allAssets.size} total assets (${plan.totalMusicAssets} songs) into ${conn.vaultName} #${conn.vaultSessionNumber} (${plan.mergedPositions.size} unlocked & available · zero auto-lock$unlockSuffix · $totalTxsAfter tx records)."
+
+            if (plan.newlyVaultedCount > 0 || insertedTxs > 0) {
+                repository.recordVaultAuditEvent(
+                    action = "SYNC_ALL_ASSETS_AND_SONGS",
+                    detail = summary
+                )
+            }
+            if (plan.unlockedExistingCount > 0) {
+                repository.recordVaultAuditEvent(
+                    action = "GLOBAL_ASSET_UNLOCK",
+                    detail = "Unlocked ${plan.unlockedExistingCount} off-chain VAULT LOCK position(s) to UNLOCKED · AVAILABLE while preserving all valuations & history."
+                )
+            }
+
+            val ev = LoanAuditEvent(
+                id = "sync-${System.currentTimeMillis()}",
+                recordId = conn.vaultDisplayId,
+                assetTitle = "${allAssets.size} Assets & ${plan.totalMusicAssets} Songs",
+                eventType = if (plan.unlockedExistingCount > 0) "GLOBAL_UNLOCK_SYNC" else "VAULT_FULL_SYNC",
+                currency = conn.selectedCurrency,
+                amountDisplay = "${plan.mergedPositions.size} unlocked",
+                amountUsd = plan.totalPortfolioValuationUsd,
+                remainingDebtUsd = plan.mergedPositions.sumOf { it.loanDrawnUsd },
+                detail = "+${plan.newlyVaultedCount} available, ${plan.unlockedExistingCount} unlocked, +$insertedTxs txs staged"
+            )
+
+            _workbenchState.update { cur ->
+                cur.copy(
+                    connector = cur.connector.copy(
+                        isSyncingAllVaultAndTxs = false,
+                        positions = plan.mergedPositions,
+                        auditEvents = listOf(ev) + cur.connector.auditEvents.take(40),
+                        lastVaultSyncSummary = summary,
+                        statusMessage = summary,
+                        errorMessage = null
+                    )
+                )
+            }
+        }
+    }
+
+    private fun refreshLovableConnectorPreviewFromVault() {
+        val endpoint = appCredentialVault.getEndpointUrl(CredentialProviderKey.LOVABLE_ENDPOINT)
+        val masked = appCredentialVault.getMaskedPreview(CredentialProviderKey.LOVABLE_TOKEN)
+        val hasCreds = appCredentialVault.hasSecret(CredentialProviderKey.LOVABLE_TOKEN) && endpoint.isNotBlank()
+        _workbenchState.update { st ->
+            st.copy(
+                connector = st.connector.copy(
+                    lovableEndpointUrl = endpoint,
+                    lovableMaskedToken = masked,
+                    lovableStatusLabel = if (hasCreds) "Configured (ready to sync)" else "Awaiting Lovable credentials"
+                )
+            )
+        }
+    }
+
+    fun connectAndSyncLovableIpLiquidator(
+        endpointUrl: String,
+        tokenInput: String,
+        toolNameInput: String = "sync_ip_liquidator"
+    ) {
+        viewModelScope.launch {
+            val cleanUrlInput = endpointUrl.trim().ifBlank {
+                appCredentialVault.getEndpointUrl(CredentialProviderKey.LOVABLE_ENDPOINT)
+            }
+            val savedUrl = appCredentialVault.storeEndpointUrl(CredentialProviderKey.LOVABLE_ENDPOINT, cleanUrlInput)
+            if (savedUrl.isFailure) {
+                _workbenchState.update { st ->
+                    st.copy(
+                        connector = st.connector.copy(
+                            isSyncingLovable = false,
+                            errorMessage = savedUrl.exceptionOrNull()?.message ?: "Invalid HTTPS Lovable endpoint."
+                        )
+                    )
+                }
+                return@launch
+            }
+            val validUrl = savedUrl.getOrThrow()
+            val tokenToUse = tokenInput.trim().ifBlank {
+                appCredentialVault.getSecret(CredentialProviderKey.LOVABLE_TOKEN).orEmpty()
+            }
+            if (validUrl.isBlank() || tokenToUse.isBlank()) {
+                _workbenchState.update { st ->
+                    st.copy(
+                        connector = st.connector.copy(
+                            isSyncingLovable = false,
+                            lovableStatusLabel = "Awaiting Lovable credentials",
+                            errorMessage = "Provide both your HTTPS Lovable IP-Liquidator MCP URL and Bearer token."
+                        )
+                    )
+                }
+                return@launch
+            }
+
+            appCredentialVault.storeSecret(CredentialProviderKey.LOVABLE_TOKEN, tokenToUse)
+            _workbenchState.update { st ->
+                st.copy(
+                    connector = st.connector.copy(
+                        isSyncingLovable = true,
+                        lovableEndpointUrl = validUrl,
+                        lovableMaskedToken = appCredentialVault.getMaskedPreview(CredentialProviderKey.LOVABLE_TOKEN),
+                        lovableStatusLabel = "Handshaking Lovable MCP...",
+                        errorMessage = null
+                    )
+                )
+            }
+
+            val handshake = lovableAdapter.verifyMcpConnection(validUrl, tokenToUse)
+            handshake.fold(
+                onSuccess = { hs ->
+                    val currentConn = _workbenchState.value.connector
+                    val argsJson = NexusStellarVaultAndLovableEngine.buildLovableSyncArgumentsJson(
+                        vaultSessionNumber = currentConn.vaultSessionNumber,
+                        boundVaultContractAddress = currentConn.connectorContractAddress,
+                        activeWalletAddress = liveChainState.value.activeWalletAddress,
+                        assets = uiState.value.assets,
+                        positions = currentConn.positions,
+                        trackedTransactions = uiState.value.transactions,
+                        livePlayCounts = liveTrackPlayCounts.value
+                    )
+                    val chosenTool = toolNameInput.trim().takeIf { it.isNotBlank() && it in hs.toolNames }
+                        ?: hs.toolNames.firstOrNull {
+                            it.contains("liquidator", true) || it.contains("vault", true) || it.contains("sync", true)
+                        }
+                        ?: toolNameInput.trim().ifBlank { hs.toolNames.firstOrNull().orEmpty() }
+
+                    var discoveredAddr: String? = null
+                    var toolResultNote = "MCP ${hs.protocolVersion} connected to ${hs.serverName} (${hs.toolNames.size} tools, ${hs.latencyMs}ms)."
+
+                    if (chosenTool.isNotBlank()) {
+                        val toolCall = lovableAdapter.invokeMcpTool(validUrl, tokenToUse, chosenTool, argsJson)
+                        toolCall.onSuccess { rawPayload ->
+                            val parsed = NexusStellarVaultAndLovableEngine.parseLovableSyncResponse(rawPayload)
+                            discoveredAddr = parsed.discoveredContractAddress
+                            toolResultNote = "Synced with Lovable tool '$chosenTool' (${hs.latencyMs}ms): ${parsed.responseSummary ?: "OK"}"
+                        }.onFailure { err ->
+                            toolResultNote = "Lovable MCP handshake OK (${hs.toolNames.size} tools), tool '$chosenTool' note: ${AppBuilderSecurityGuard.redactSecrets(err.message.orEmpty())}"
+                        }
+                    }
+
+                    val nextBoundAddress = discoveredAddr ?: currentConn.connectorContractAddress
+                    repository.recordVaultAuditEvent(
+                        action = "LOVABLE_IP_LIQUIDATOR_SYNC",
+                        detail = toolResultNote
+                    )
+                    _workbenchState.update { cur ->
+                        cur.copy(
+                            connector = cur.connector.copy(
+                                isSyncingLovable = false,
+                                connectorContractAddress = nextBoundAddress,
+                                lovableStatusLabel = "LOVABLE CONNECTED (${hs.toolNames.size} tools)",
+                                lovableMcpTools = hs.toolNames,
+                                lovableLastSyncSummary = toolResultNote,
+                                statusMessage = toolResultNote,
+                                errorMessage = null
+                            )
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    val safeMsg = AppBuilderSecurityGuard.redactSecrets(err.message ?: "Lovable MCP handshake failed.")
+                    _workbenchState.update { cur ->
+                        cur.copy(
+                            connector = cur.connector.copy(
+                                isSyncingLovable = false,
+                                lovableStatusLabel = "Connection error",
+                                lovableLastSyncSummary = safeMsg,
+                                errorMessage = safeMsg
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun disconnectLovableIpLiquidator() {
+        viewModelScope.launch {
+            appCredentialVault.clear(CredentialProviderKey.LOVABLE_TOKEN)
+            appCredentialVault.clear(CredentialProviderKey.LOVABLE_ENDPOINT)
+            repository.recordVaultAuditEvent(
+                action = "LOVABLE_CREDENTIAL_CLEARED",
+                detail = "Cleared Lovable IP-Liquidator endpoint and token from Keystore vault."
+            )
+            _workbenchState.update { cur ->
+                cur.copy(
+                    connector = cur.connector.copy(
+                        lovableEndpointUrl = "",
+                        lovableMaskedToken = "Not connected",
+                        lovableStatusLabel = "Awaiting Lovable credentials",
+                        lovableMcpTools = emptyList(),
+                        lovableLastSyncSummary = "Lovable credentials removed from Keystore vault.",
+                        errorMessage = null
+                    )
+                )
+            }
+        }
+    }
+
+    fun playOrToggleSunoTrack(track: SunoTrack, overrideSource: String? = null) {
+        val wasPlayingThisTrack = liveSongPlayer.playbackState.value.trackId == track.id &&
+            liveSongPlayer.playbackState.value.isPlaying
+        liveSongPlayer.playOrToggleTrack(track, overrideSource)
+        if (!wasPlayingThisTrack) {
+            val updatedCount = liveSongPlayer.livePlayCounts.value[track.id] ?: (track.plays + 1)
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.recordVaultAuditEvent(
+                    action = "LIVE_SONG_PLAY",
+                    detail = "Live in-app playback started for '${track.title}' (${track.artist}) · live plays=$updatedCount"
+                )
+            }
+        }
+    }
+
+    fun pauseLiveSong() = liveSongPlayer.pause()
+
+    fun resumeLiveSong() = liveSongPlayer.resume()
+
+    fun stopLiveSong() = liveSongPlayer.stop()
+
+    fun attachAudioSourceToTrack(trackId: String, uriOrPath: String) {
+        liveSongPlayer.attachAudioSource(trackId, uriOrPath)
     }
 
     private fun resolveAssetRecordId(asset: AssetEntity): String {
@@ -4766,6 +5334,7 @@ class AnikaViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         super.onCleared()
         garciaConversionJob?.cancel()
+        liveSongPlayer.release()
         walletConnection.shutdown()
         walletManager.shutdown()
     }

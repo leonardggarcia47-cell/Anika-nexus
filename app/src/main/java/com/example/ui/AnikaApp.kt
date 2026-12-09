@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Handyman
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -79,6 +81,7 @@ import com.example.ui.screens.AnikaPhoneScreen
 import com.example.ui.screens.AnikaToolsScreen
 import com.example.ui.screens.AppBuilderCommandScreen
 import com.example.ui.screens.BaseDevWorkspaceScreen
+import com.example.ui.screens.BaseRpcTelemetryVerifierScreen
 import com.example.ui.screens.BaseWalletScreen
 import com.example.ui.screens.ChainStateSyncScreen
 import com.example.ui.screens.CloudAndOpsHubScreen
@@ -132,6 +135,7 @@ const val ROUTE_CHAIN_STATE_SYNC = "chain_state_sync"
 const val ROUTE_FACEBOOK_STUDIO = "ai_facebook_studio"
 const val ROUTE_MAINNET_EXECUTION = "mainnet_execution_hub"
 const val ROUTE_WEB3_BROWSER_DRIVE = "web3_browser_drive"
+const val ROUTE_RPC_TELEMETRY_VERIFIER = "base_rpc_telemetry_verifier"
 
 private data class AnikaDestination(
     val route: String,
@@ -194,6 +198,8 @@ fun AnikaApp(
     val auditLogs by viewModel.auditLogs.collectAsStateWithLifecycle()
     val workbenchState by viewModel.workbenchState.collectAsStateWithLifecycle()
     val financeState by viewModel.financeState.collectAsStateWithLifecycle()
+    val livePlaybackState by viewModel.livePlaybackState.collectAsStateWithLifecycle()
+    val liveTrackPlayCounts by viewModel.liveTrackPlayCounts.collectAsStateWithLifecycle()
     val nexusEcosystemViewModel: NexusEcosystemViewModel = viewModel()
     val nexusEcosystemState by nexusEcosystemViewModel.uiState.collectAsStateWithLifecycle()
     val mainnetViewModel: MainnetExecutionViewModel = viewModel()
@@ -374,6 +380,28 @@ fun AnikaApp(
                                 imageVector = if (currentRoute == ROUTE_WORKBENCH) Icons.Filled.Tune else Icons.Outlined.Tune,
                                 contentDescription = stringResource(R.string.workbench_tools_cd),
                                 tint = if (currentRoute == ROUTE_WORKBENCH) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (currentRoute != ROUTE_RPC_TELEMETRY_VERIFIER) {
+                                    navController.navigate(ROUTE_RPC_TELEMETRY_VERIFIER) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("top_bar_rpc_telemetry_button")
+                        ) {
+                            Icon(
+                                imageVector = if (currentRoute == ROUTE_RPC_TELEMETRY_VERIFIER) Icons.Filled.ReceiptLong else Icons.Outlined.ReceiptLong,
+                                contentDescription = "Base RPC Telemetry & Verifier",
+                                tint = if (currentRoute == ROUTE_RPC_TELEMETRY_VERIFIER) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
@@ -737,7 +765,17 @@ fun AnikaApp(
                                     )
                                 },
                                 onSyncPublicSunoCatalog = viewModel::syncPublicSunoCatalogToRegistry,
-                                onBulkImportSunoCatalog = viewModel::bulkImportSunoCatalogText
+                                onBulkImportSunoCatalog = viewModel::bulkImportSunoCatalogText,
+                                livePlaybackState = livePlaybackState,
+                                livePlayCounts = liveTrackPlayCounts,
+                                onStartFreshVault = viewModel::startFreshNexusStellarVault,
+                                onSyncAllAssetsAndSongs = viewModel::syncAllAssetsAndSongsToVaultAndLedger,
+                                onConnectAndSyncLovable = viewModel::connectAndSyncLovableIpLiquidator,
+                                onDisconnectLovable = viewModel::disconnectLovableIpLiquidator,
+                                onPlayOrToggleTrack = viewModel::playOrToggleSunoTrack,
+                                onPauseTrack = viewModel::pauseLiveSong,
+                                onStopTrack = viewModel::stopLiveSong,
+                                onUnlockAllVaultPositions = viewModel::unlockAllVaultPositionsGlobal
                             )
                         }
                         composable(ROUTE_REGISTRY) {
@@ -843,7 +881,18 @@ fun AnikaApp(
                                 onSyncPublicSunoCatalog = viewModel::syncPublicSunoCatalogToRegistry,
                                 onImportSunoCatalogFileUri = viewModel::bulkImportSunoCatalogFromUri,
                                 isBulkImporting = workbenchState.connector.isBulkImporting,
-                                bulkImportSummary = workbenchState.connector.bulkImportSummary
+                                bulkImportSummary = workbenchState.connector.bulkImportSummary,
+                                livePlaybackState = livePlaybackState,
+                                livePlayCounts = liveTrackPlayCounts,
+                                onPlayOrToggleTrack = viewModel::playOrToggleSunoTrack,
+                                onPauseTrack = viewModel::pauseLiveSong,
+                                onStopTrack = viewModel::stopLiveSong,
+                                onAttachAudioToTrack = viewModel::attachAudioSourceToTrack,
+                                mainnetState = mainnetState,
+                                sunoIpActions = remember(mainnetViewModel) { mainnetViewModel.buildSunoIpTechActions() },
+                                onSaveReportToDrive = { title, cat, body ->
+                                    mainnetViewModel.saveEncryptedDriveDocument(title, cat, body)
+                                }
                             )
                         }
                         composable(ROUTE_BRIDGE) {
@@ -995,6 +1044,31 @@ fun AnikaApp(
                                 }
                             )
                         }
+                        composable(ROUTE_RPC_TELEMETRY_VERIFIER) {
+                            BaseRpcTelemetryVerifierScreen(
+                                state = mainnetState,
+                                assets = uiState.assets,
+                                vaultPositions = workbenchState.connector.positions,
+                                trackedTransactions = uiState.transactions,
+                                onVerifyReceipt = mainnetViewModel::verifyTransactionReceipt,
+                                onInspectBaseMainnet = mainnetViewModel::inspectBaseMainnetAndWallet,
+                                onPingAllEndpoints = mainnetViewModel::inspectBaseMainnetAndWallet,
+                                onBuildAndSimulateTx = mainnetViewModel::buildAndSimulateTransaction,
+                                onAuthorizeTx = mainnetViewModel::authorizeActiveDraft,
+                                onSignAndBroadcastLocal = mainnetViewModel::signAndBroadcastWithLocalKeystore,
+                                onNavigateBack = { navController.popBackStack() },
+                                connectorState = workbenchState.connector,
+                                livePlaybackState = livePlaybackState,
+                                livePlayCounts = liveTrackPlayCounts,
+                                onStartFreshVault = viewModel::startFreshNexusStellarVault,
+                                onSyncAllAssetsAndSongs = viewModel::syncAllAssetsAndSongsToVaultAndLedger,
+                                onConnectAndSyncLovable = viewModel::connectAndSyncLovableIpLiquidator,
+                                onDisconnectLovable = viewModel::disconnectLovableIpLiquidator,
+                                onPlayOrToggleTrack = viewModel::playOrToggleSunoTrack,
+                                onPauseTrack = viewModel::pauseLiveSong,
+                                onStopTrack = viewModel::stopLiveSong
+                            )
+                        }
                         composable(ROUTE_MAINNET_EXECUTION) {
                             val effectiveWallet = mainnetState.walletActivation.checksumAddress
                                 .ifBlank { uiState.chain.activeWalletAddress }
@@ -1080,7 +1154,8 @@ fun AnikaApp(
                                 portfolioActions = remember(mainnetViewModel) { mainnetViewModel.buildAssetPortfolioActions() },
                                 ifsActions = remember(mainnetViewModel) { mainnetViewModel.buildIfsConnectorActions() },
                                 cdpFactoryActions = remember(mainnetViewModel) { mainnetViewModel.buildCoinbaseFactoryActions() },
-                                universalActions = remember(mainnetViewModel) { mainnetViewModel.buildUniversalPlatformActions() }
+                                universalActions = remember(mainnetViewModel) { mainnetViewModel.buildUniversalPlatformActions() },
+                                sunoIpActions = remember(mainnetViewModel) { mainnetViewModel.buildSunoIpTechActions() }
                             )
                         }
                         composable(ROUTE_WEB3_BROWSER_DRIVE) {

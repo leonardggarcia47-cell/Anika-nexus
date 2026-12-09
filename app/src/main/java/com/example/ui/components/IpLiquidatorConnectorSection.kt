@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -70,6 +69,10 @@ data class IpLiquidatorConnectorUiState(
     val catalogContractAddress: String = AnikaIpLiquidatorConnectorEngine.IP_CATALOG_CONTRACT_ADDRESS,
     val connectorContractAddress: String = "",
     val vaultAdminAddress: String = AnikaIpLiquidatorConnectorEngine.VAULT_ADMIN_ADDRESS,
+    val vaultName: String = AnikaConstants.NEXUS_STELLAR_VAULT_NAME,
+    val vaultDisplayId: String = AnikaConstants.NEXUS_STELLAR_VAULT_DISPLAY_ID,
+    val vaultSessionNumber: Int = 1,
+    val archivedSessions: List<com.example.domain.NexusVaultSessionArchive> = emptyList(),
     val ethUsdPrice: Double = AnikaIpLiquidatorConnectorEngine.DEFAULT_ETH_USD_PRICE,
     val selectedCurrency: LoanCurrency = LoanCurrency.USDC,
     val positions: List<IpCollateralPosition> = emptyList(),
@@ -82,7 +85,15 @@ data class IpLiquidatorConnectorUiState(
     val statusMessage: String? = null,
     val errorMessage: String? = null,
     val isBulkImporting: Boolean = false,
-    val bulkImportSummary: String? = null
+    val bulkImportSummary: String? = null,
+    val isSyncingAllVaultAndTxs: Boolean = false,
+    val lastVaultSyncSummary: String? = null,
+    val lovableEndpointUrl: String = "",
+    val lovableMaskedToken: String = "Not connected",
+    val lovableStatusLabel: String = "Awaiting Lovable credentials",
+    val lovableMcpTools: List<String> = emptyList(),
+    val lovableLastSyncSummary: String? = null,
+    val isSyncingLovable: Boolean = false
 )
 
 @Composable
@@ -102,7 +113,18 @@ fun IpLiquidatorConnectorSection(
     onCaptureReceiptTx: (txHash: String, assetId: Long?, note: String) -> Unit,
     onSyncPublicSunoCatalog: () -> Unit,
     onBulkImportCatalog: (rawPayload: String, defaultValuationUsd: String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trackedTransactions: List<com.example.data.local.TrackedTransactionEntity> = emptyList(),
+    livePlaybackState: com.example.audio.LivePlaybackState = com.example.audio.LivePlaybackState(),
+    livePlayCounts: Map<String, Int> = emptyMap(),
+    onStartFreshVault: () -> Unit = {},
+    onSyncAllAssetsAndSongs: () -> Unit = {},
+    onConnectAndSyncLovable: (endpointUrl: String, token: String, toolName: String) -> Unit = { _, _, _ -> },
+    onDisconnectLovable: () -> Unit = {},
+    onPlayOrToggleTrack: (com.example.domain.SunoTrack) -> Unit = {},
+    onPauseTrack: () -> Unit = {},
+    onStopTrack: () -> Unit = {},
+    onUnlockAllVaultPositions: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var connectorAddrInput by rememberSaveable(connectorState.connectorContractAddress) {
@@ -136,6 +158,22 @@ fun IpLiquidatorConnectorSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        NexusStellarVaultAndLovableCard(
+            assets = assets,
+            connectorState = connectorState,
+            trackedTransactions = trackedTransactions,
+            activeWalletAddress = connectedWalletAddress ?: AnikaConstants.FOUNDER_WALLET_ADDRESS,
+            livePlaybackState = livePlaybackState,
+            livePlayCounts = livePlayCounts,
+            onStartFreshVault = onStartFreshVault,
+            onSyncAllAssetsAndSongs = onSyncAllAssetsAndSongs,
+            onConnectAndSyncLovable = onConnectAndSyncLovable,
+            onDisconnectLovable = onDisconnectLovable,
+            onPlayOrToggleTrack = onPlayOrToggleTrack,
+            onPauseTrack = onPauseTrack,
+            onStopTrack = onStopTrack
+        )
+
         // 4. On-Chain Base 8453 Vault Connector & Treasury Reconciliation
         TerminalCard(highlightBorder = true) {
             Row(
@@ -175,17 +213,31 @@ fun IpLiquidatorConnectorSection(
 
             // Treasury Reconciliation KPI strip
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MetricTile(label = "LOCKED", value = summary.totalLockedPositions.toString(), modifier = Modifier.weight(1f))
+                MetricTile(label = "AVAILABLE", value = "${summary.unlockedAvailablePositions}/${summary.unlockedAvailablePositions + summary.totalLockedPositions}", modifier = Modifier.weight(1f))
+                MetricTile(label = "ON-CHAIN", value = summary.totalLockedPositions.toString(), modifier = Modifier.weight(1f))
                 MetricTile(label = "COLLATERAL", value = formatUsd(summary.totalCollateralValuationUsd), modifier = Modifier.weight(1f))
                 MetricTile(label = "DEBT", value = formatUsd(summary.totalOutstandingUsd), modifier = Modifier.weight(1f))
-                MetricTile(label = "LTV", value = "${summary.portfolioLtvPct}%", modifier = Modifier.weight(1f))
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "USDC Debt: ${formatUsd(summary.totalOutstandingUsdc)} · ETH Debt: ${summary.totalOutstandingEth.toPlainString()} ETH · Avail Credit (50%): ${formatUsd(summary.availableCreditUsd)} · Grace: ${summary.positionsInGracePeriod} · Liquidatable: ${summary.liquidatablePositions}",
+                text = "GLOBAL ASSET UNLOCK ACTIVE · NO AUTO-LOCK · Portfolio LTV ${summary.portfolioLtvPct}% · Avail Credit (50%): ${formatUsd(summary.availableCreditUsd)} · USDC ${formatUsd(summary.totalOutstandingUsdc)} · ETH ${summary.totalOutstandingEth.toPlainString()}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary
             )
+            if (summary.totalLockedPositions > 0 || connectorState.positions.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = onUnlockAllVaultPositions,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_unlock_all_vault_positions")
+                ) {
+                    Icon(Icons.Filled.LockOpen, contentDescription = "Unlock all off-chain IP positions", modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Unlock All Off-Chain (${summary.totalLockedPositions} locked -> UNLOCKED · AVAILABLE)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             Spacer(modifier = Modifier.height(8.dp))
 
             // Deployed connector contract address binder
@@ -330,9 +382,9 @@ fun IpLiquidatorConnectorSection(
                             .heightIn(min = 48.dp)
                             .testTag("btn_connector_lock_ip")
                     ) {
-                        Icon(Icons.Filled.Lock, contentDescription = "Lock IP Collateral", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.LockOpen, contentDescription = "Evaluate Unlocked IP Collateral", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Lock & Encode", maxLines = 1)
+                        Text("Evaluate & Stage", maxLines = 1)
                     }
                 }
                 if (lockTxHashInput.trim().startsWith("0x") && lockTxHashInput.trim().length == 66) {
@@ -457,8 +509,8 @@ fun IpLiquidatorConnectorSection(
                 connectorState.positions.forEachIndexed { idx, pos ->
                     val eval = AnikaIpLiquidatorConnectorEngine.evaluateLiquidationStatus(pos)
                     val tone = when (eval.status) {
-                        CollateralHealthStatus.HEALTHY -> StatusTone.SUCCESS
-                        CollateralHealthStatus.UNLOCKED -> StatusTone.VOLT
+                        CollateralHealthStatus.HEALTHY,
+                        CollateralHealthStatus.UNLOCKED -> StatusTone.SUCCESS
                         CollateralHealthStatus.WARNING_HIGH_LTV,
                         CollateralHealthStatus.IN_GRACE_PERIOD -> StatusTone.WARNING
                         CollateralHealthStatus.LIQUIDATABLE_OVERDUE,
@@ -516,7 +568,7 @@ fun IpLiquidatorConnectorSection(
                         )
                     }
 
-                    if (pos.isLocked && !pos.isLiquidated) {
+                    if (!pos.isLiquidated) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -542,9 +594,9 @@ fun IpLiquidatorConnectorSection(
                                 enabled = pos.loanDrawnUsd <= 0.004,
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                             ) {
-                                Icon(Icons.Filled.LockOpen, contentDescription = "Release collateral", modifier = Modifier.size(14.dp))
+                                Icon(Icons.Filled.LockOpen, contentDescription = "Stage on-chain release", modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Release", maxLines = 1)
+                                Text(if (pos.isLocked) "Release" else "On-Chain Rel", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         if (eval.eligible) {

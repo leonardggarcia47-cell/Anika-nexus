@@ -185,7 +185,10 @@ class FinancialInstrumentsViewModel(application: Application) : AndroidViewModel
 
     init {
         viewModelScope.launch {
-            runCatching { repository.ensureDefaultVaultsInitialized() }
+            runCatching {
+                repository.ensureDefaultVaultsInitialized()
+                repository.unlockAllOffChainCollateralLocks("leonardg.base.eth")
+            }
         }
     }
 

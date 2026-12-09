@@ -551,7 +551,19 @@ object UniversalAgentNetwork6Engine {
         // Security
         UniversalCatalogTool("TL-SEC-01", "Autonomous SOC Threat Monitor", "Security", "Real-time vulnerability scanning, MITRE ATT&CK and OWASP Top 10 auditing", ToolOperationalStatus.OPERATIONAL),
         // Infrastructure
-        UniversalCatalogTool("TL-INFRA-01", "Multi-Chain Bridge Telemetry", "Infrastructure", "Cross-chain bridge relaying between Base, Ethereum, and EVM rollups", ToolOperationalStatus.OPERATIONAL)
+        UniversalCatalogTool("TL-INFRA-01", "Multi-Chain Bridge Telemetry", "Infrastructure", "Cross-chain bridge relaying between Base, Ethereum, and EVM rollups", ToolOperationalStatus.OPERATIONAL),
+        // Base Wallet Withdrawal & Transaction Center Tools (11)
+        UniversalCatalogTool("TL-BASE-01", "base_get_wallet_balances", "Web3", "Query native ETH and account balances on Base Mainnet (8453)", ToolOperationalStatus.OPERATIONAL, AgentWalletAccessTier.DEDICATED_WALLET),
+        UniversalCatalogTool("TL-BASE-02", "base_get_token_balances", "Web3", "Query ERC-20 token balances and metadata on Base Mainnet", ToolOperationalStatus.OPERATIONAL, AgentWalletAccessTier.DEDICATED_WALLET),
+        UniversalCatalogTool("TL-BASE-03", "base_estimate_transfer_fee", "Web3", "Estimate gas units and network fee in Gwei for Base Mainnet operations", ToolOperationalStatus.OPERATIONAL),
+        UniversalCatalogTool("TL-BASE-04", "base_build_eth_transfer", "Web3", "Prepare native ETH withdrawal transactions with default recipient check", ToolOperationalStatus.OPERATIONAL, AgentWalletAccessTier.EXPLICITLY_AUTHORIZED),
+        UniversalCatalogTool("TL-BASE-05", "base_build_erc20_transfer", "Web3", "Prepare standard ERC-20 token transfer payload and calldata", ToolOperationalStatus.OPERATIONAL, AgentWalletAccessTier.EXPLICITLY_AUTHORIZED),
+        UniversalCatalogTool("TL-BASE-06", "base_simulate_transaction", "Web3", "Simulate EVM transaction execution against latest Base state via eth_call", ToolOperationalStatus.OPERATIONAL),
+        UniversalCatalogTool("TL-BASE-07", "base_get_vault_withdrawable_balance", "IP", "Inspect IP-LIQUIDATOR and vault withdrawable collateral and limits", ToolOperationalStatus.OPERATIONAL, AgentWalletAccessTier.RESTRICTED),
+        UniversalCatalogTool("TL-BASE-08", "base_build_vault_withdrawal", "IP", "Construct authorized vault collateral withdrawal transaction payload", ToolOperationalStatus.OPERATIONAL, AgentWalletAccessTier.EXPLICITLY_AUTHORIZED),
+        UniversalCatalogTool("TL-BASE-09", "base_get_pending_withdrawals", "Web3", "Track pending and queued withdrawal transactions in local queue", ToolOperationalStatus.OPERATIONAL),
+        UniversalCatalogTool("TL-BASE-10", "base_verify_transaction_receipt", "Web3", "Query eth_getTransactionReceipt to verify status 0x1 confirmed or 0x0 reverted", ToolOperationalStatus.OPERATIONAL),
+        UniversalCatalogTool("TL-BASE-11", "base_reconcile_transaction_ledger", "Finance", "Reconcile verified on-chain receipts into permanent activity ledger", ToolOperationalStatus.OPERATIONAL, AgentWalletAccessTier.RESTRICTED)
     )
 
     // ==============================================================================

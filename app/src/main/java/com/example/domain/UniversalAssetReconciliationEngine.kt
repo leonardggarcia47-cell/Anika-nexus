@@ -53,7 +53,7 @@ data class ReconciledUniversalAsset(
     val marketObservationUsd: Double? = null,
     val royaltyBps: Int? = null,
     val licensingSummary: String = "",
-    val collateralStatus: String = "UNENCUMBERED",
+    val collateralStatus: String = "UNLOCKED · AVAILABLE",
     val versionTag: String = "v1",
     val isVersionVariant: Boolean = false,
     val duplicateGroupKey: String = "",
@@ -99,7 +99,8 @@ object UniversalAssetReconciliationEngine {
         collateralPositions: List<IpCollateralPosition> = emptyList(),
         sunoTracks: List<SunoTrack> = SunoCatalog.tracks,
         importedSheetRecords: List<ReconciledUniversalAsset> = emptyList(),
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        songIpRecords: List<SongIpAssetRecord> = emptyList()
     ): Pair<List<ReconciledUniversalAsset>, ReconciliationSummary> {
         val out = mutableListOf<ReconciledUniversalAsset>()
         val seenIds = mutableSetOf<String>()
@@ -129,7 +130,10 @@ object UniversalAssetReconciliationEngine {
             out.add(finalRec)
         }
 
-        val lockedAssetIds = collateralPositions.mapNotNull { it.assetRowId }.toSet()
+        val lockedAssetIds = collateralPositions
+            .filter { it.isLocked && !it.isLiquidated }
+            .mapNotNull { it.assetRowId }
+            .toSet()
         val deploymentsByIdentity = cdpDeployments
             .filter { !it.linkedDigitalIdentityId.isNullOrBlank() }
             .associateBy { it.linkedDigitalIdentityId!! }
@@ -164,7 +168,7 @@ object UniversalAssetReconciliationEngine {
                     ownerDeclaredValuationUsd = p.ownerDeclaredValuationUsd,
                     independentAppraisalUsd = p.independentAppraisalUsd,
                     licensingSummary = "Repro=${p.licensing.reproduction.name}, Display=${p.licensing.displayExhibition.name}, Comm=${p.licensing.commercialUse.name}",
-                    collateralStatus = if (p.linkedRoomAssetId != null && p.linkedRoomAssetId in lockedAssetIds) "COLLATERAL_LOCKED" else "UNENCUMBERED",
+                    collateralStatus = if (p.linkedRoomAssetId != null && p.linkedRoomAssetId in lockedAssetIds) "ONCHAIN_COLLATERAL_LOCKED" else "UNLOCKED · AVAILABLE",
                     versionTag = "rev${p.revisionCount}",
                     supportingDocCount = p.identitySpec.photoRefs.size + p.gemologicalReports.size,
                     verificationNote = "${p.verificationStatus.label} · ${p.provenanceChain.size} provenance entries",
@@ -198,7 +202,7 @@ object UniversalAssetReconciliationEngine {
                     chainId = AnikaConstants.BASE_CHAIN_ID,
                     ownershipDocRef = anchoredTx ?: "Unanchored Room record",
                     ownerDeclaredValuationUsd = r.valuationUsd.takeIf { it > 0.0 },
-                    collateralStatus = if (r.id in lockedAssetIds) "COLLATERAL_LOCKED" else "UNENCUMBERED",
+                    collateralStatus = if (r.id in lockedAssetIds) "ONCHAIN_COLLATERAL_LOCKED" else "UNLOCKED · AVAILABLE",
                     supportingDocCount = if (r.sha256Digest.isNotBlank()) 1 else 0,
                     verificationNote = if (r.isAnchored) "Anchored block #${r.receiptBlock ?: r.confirmedBlockNumber ?: "pending"}" else "SHA-256 cataloged",
                     status = status,
@@ -207,30 +211,62 @@ object UniversalAssetReconciliationEngine {
             )
         }
 
-        // 3. Suno / Garcia Sounds real catalog (all 44 tracks, preserving distinct cuts/durations!)
+        // 3. Suno / Garcia Sounds real catalog (all bundled + live-imported songs, linked with individual Song IP records)
+        val songIpByCatalogId = songIpRecords
+            .filter { !it.existingSunoCatalogId.isNullOrBlank() }
+            .associateBy { it.existingSunoCatalogId!! }
+        val consumedCatalogIds = mutableSetOf<String>()
         sunoTracks.forEach { t ->
+            consumedCatalogIds.add(t.id)
+            val ipRec = songIpByCatalogId[t.id]
             val canonical = "${t.id}|${t.artist}|${t.duration}|${t.model}"
+            val techSummary = ipRec?.let { " · ${it.linkedTechIds.size} linked techs" }.orEmpty()
             addUnique(
                 ReconciledUniversalAsset(
-                    universalAssetId = buildUniversalAssetId(UniversalAssetSource.SUNO_MUSIC, canonical),
-                    title = t.title,
+                    universalAssetId = ipRec?.universalAssetId?.ifBlank { null }
+                        ?: buildUniversalAssetId(UniversalAssetSource.SUNO_MUSIC, canonical),
+                    title = ipRec?.officialTitle ?: t.title,
                     category = "Audio / Music Master",
                     source = UniversalAssetSource.SUNO_MUSIC,
-                    sourceAccountLabel = t.artist,
-                    sourceRecordRef = t.id,
-                    digitalIdentityId = "GSOUNDS-${t.id.uppercase(Locale.US)}",
+                    sourceAccountLabel = ipRec?.artistCreator ?: t.artist,
+                    sourceRecordRef = ipRec?.sunoTrackId ?: t.id,
+                    digitalIdentityId = ipRec?.ipAssetId ?: "GSOUNDS-${t.id.uppercase(Locale.US)}",
                     chainId = AnikaConstants.BASE_CHAIN_ID,
-                    ownershipDocRef = "ISRC ${AnikaConstants.ISRC_CODE} · ${t.artist}",
+                    ownershipDocRef = ipRec?.sourceUrl ?: "ISRC ${AnikaConstants.ISRC_CODE} · ${t.artist}",
                     royaltyBps = 1000,
-                    licensingSummary = "Garcia Sounds master · ${t.model} (${t.duration})",
-                    versionTag = "${t.model} · ${t.duration}",
-                    supportingDocCount = 1,
-                    verificationNote = "${t.plays} plays · ${t.likes} likes · Account ${t.artist}",
+                    licensingSummary = "Garcia Sounds master · ${t.model} (${ipRec?.runtime?.ifBlank { t.duration } ?: t.duration})$techSummary",
+                    versionTag = "${t.model} · ${ipRec?.runtime?.ifBlank { t.duration } ?: t.duration}",
+                    supportingDocCount = 1 + (ipRec?.linkedTechIds?.size ?: 0),
+                    verificationNote = "${ipRec?.playsCount ?: t.plays} plays · ${ipRec?.likesCount ?: t.likes} likes · ${ipRec?.artistCreator ?: t.artist}",
                     status = ReconciliationStatus.IMPORTED_VERIFIED,
-                    updatedAtMillis = nowMillis
+                    updatedAtMillis = ipRec?.updatedAtMillis?.takeIf { it > 0L } ?: nowMillis
                 )
             )
         }
+        songIpRecords
+            .filter { it.existingSunoCatalogId == null || it.existingSunoCatalogId !in consumedCatalogIds }
+            .forEach { s ->
+                addUnique(
+                    ReconciledUniversalAsset(
+                        universalAssetId = s.universalAssetId,
+                        title = s.officialTitle,
+                        category = "Audio / Music Master",
+                        source = UniversalAssetSource.SUNO_MUSIC,
+                        sourceAccountLabel = s.artistCreator,
+                        sourceRecordRef = s.sunoTrackId,
+                        digitalIdentityId = s.ipAssetId,
+                        chainId = AnikaConstants.BASE_CHAIN_ID,
+                        ownershipDocRef = s.sourceUrl,
+                        royaltyBps = 1000,
+                        licensingSummary = "Garcia Sounds master · ${s.modelVersion.ifBlank { "Suno" }} (${s.runtime.ifBlank { "Pending" }}) · ${s.linkedTechIds.size} linked techs",
+                        versionTag = "v${s.versionNumber} · ${s.runtime.ifBlank { "Pending" }}",
+                        supportingDocCount = 1 + s.linkedTechIds.size,
+                        verificationNote = s.retrievalStatus.label,
+                        status = ReconciliationStatus.IMPORTED_VERIFIED,
+                        updatedAtMillis = s.updatedAtMillis
+                    )
+                )
+            }
 
         // 4. Smart Contract Factory Deployments
         cdpDeployments.forEach { d ->

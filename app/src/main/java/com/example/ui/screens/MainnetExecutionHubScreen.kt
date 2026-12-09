@@ -93,6 +93,7 @@ import com.example.ui.components.TerminalCard
 import com.example.ui.AssetPortfolioUiActions
 import com.example.ui.CoinbaseFactoryUiActions
 import com.example.ui.IfsConnectorUiActions
+import com.example.ui.SunoIpTechUiActions
 import com.example.ui.UniversalPlatformUiActions
 import com.example.ui.components.CoinbaseContractFactoryTab
 import com.example.ui.components.EducationAndMarineResearchTab
@@ -161,7 +162,8 @@ fun MainnetExecutionHubScreen(
     portfolioActions: AssetPortfolioUiActions = AssetPortfolioUiActions(),
     ifsActions: IfsConnectorUiActions = IfsConnectorUiActions(),
     cdpFactoryActions: CoinbaseFactoryUiActions = CoinbaseFactoryUiActions(),
-    universalActions: UniversalPlatformUiActions = UniversalPlatformUiActions()
+    universalActions: UniversalPlatformUiActions = UniversalPlatformUiActions(),
+    sunoIpActions: SunoIpTechUiActions = SunoIpTechUiActions()
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(
@@ -348,7 +350,8 @@ fun MainnetExecutionHubScreen(
                 roomAssets = assets,
                 defaultOwnerWallet = walletAddress,
                 actions = portfolioActions,
-                onSaveReportToDrive = onSaveReportToDrive
+                onSaveReportToDrive = onSaveReportToDrive,
+                sunoIpActions = sunoIpActions
             )
             12 -> IfsConnectorTab(
                 state = state,
@@ -454,7 +457,7 @@ private fun IpAccountingTab(
                 val m = report.musicReport
                 Text(
                     text = "Bundled Public Suno: ${m.bundledPublicSunoCount} tracks · Registered in Vault DB: ${m.registeredMusicAssetCount} (${m.sunoTaggedAssetCount} Suno-tagged, ${m.customOrOtherMusicCount} other)\n" +
-                        "Anchored on Base 8453: ${m.anchoredMusicCount} · Locked Collateral: ${m.lockedCollateralMusicCount} · Duplicate Groups: ${m.duplicateMusicGroupsCount}\n" +
+                        "Anchored on Base 8453: ${m.anchoredMusicCount} · On-Chain Locked: ${m.lockedCollateralMusicCount} · Duplicate Groups: ${m.duplicateMusicGroupsCount}\n" +
                         "Owner-Defined Total: ${formatUsd(m.totalMusicOwnerDefinedUsd)} · Independent Appraised: ${formatUsd(m.totalMusicIndependentAppraisedUsd)}",
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -624,8 +627,8 @@ private fun VaultReconciliationTab(
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MetricTile("REGISTRY", v.totalRegistryAssets.toString(), modifier = Modifier.weight(1f))
-                MetricTile("LOCKED", v.activeLockedPositions.toString(), modifier = Modifier.weight(1f))
-                MetricTile("FREE", v.unencumberedAssetsCount.toString(), modifier = Modifier.weight(1f))
+                MetricTile("ON-CHAIN", v.activeLockedPositions.toString(), modifier = Modifier.weight(1f))
+                MetricTile("AVAILABLE", v.unencumberedAssetsCount.toString(), modifier = Modifier.weight(1f))
                 MetricTile("FLAGS", v.discrepancies.size.toString(), modifier = Modifier.weight(1f))
             }
         }
@@ -635,7 +638,7 @@ private fun VaultReconciliationTab(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Receipt-Verified Anchored: ${v.anchoredWithReceiptCount} · Pending Base Txs: ${v.pendingOnChainTxCount}\n" +
-                        "Locked Collateral Valuation: ${formatUsd(v.lockedCollateralValuationUsd)} · Active Debt: ${formatUsd(v.totalOutstandingDebtUsd)}\n" +
+                        "On-Chain Locked Collateral: ${formatUsd(v.lockedCollateralValuationUsd)} · Active Debt: ${formatUsd(v.totalOutstandingDebtUsd)}\n" +
                         "Liquidated Positions: ${v.liquidatedPositions} · Orphan Vault Positions: ${v.orphanVaultPositions.size}",
                     style = MaterialTheme.typography.bodySmall
                 )
