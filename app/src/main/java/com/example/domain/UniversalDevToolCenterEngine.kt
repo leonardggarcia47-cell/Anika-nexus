@@ -928,7 +928,18 @@ object UniversalDevToolCenterEngine {
             requiresFounderMfa = true,
             sampleArgsJson = """{"project_id":"cdp-project-pending","network":"BASE_MAINNET"}"""
         )
-    )
+    ) + AutonomousAiDeveloperEngine.AUTONOMOUS_TOOLS.map { tool ->
+        RegisteredAiTool(
+            name = tool.name,
+            version = tool.version,
+            description = tool.description,
+            category = tool.category.label,
+            minRole = tool.minRole,
+            privileged = tool.requiresFounderAuthorization,
+            requiresFounderMfa = tool.requiresFounderAuthorization,
+            sampleArgsJson = tool.inputSchemaJson
+        )
+    }
 
     val BUILTIN_SCHEMAS: List<StructuredSchemaDefinition> = listOf(
         StructuredSchemaDefinition(
@@ -1691,7 +1702,20 @@ object UniversalDevToolCenterEngine {
                 val pid = parsedArgs["project_id"]?.toString().orEmpty()
                 "Live Coinbase CDP Paymaster activation logged for project '$pid'. Status remains '${CoinbaseContractFactoryEngine.LIVE_STATUS_AWAITING}' until HTTPS URLs and sealed API key are confirmed."
             }
-            else -> "Executed $toolName."
+            else -> {
+                if (toolName.startsWith("ai_")) {
+                    val report = AutonomousAiDeveloperEngine.executeAutonomousTool(
+                        toolName = toolName,
+                        argsJson = safeArgsJson,
+                        agentId = callerBuilder.label,
+                        callerRole = callerRole,
+                        founderMfaVerified = (callerRole == NexusRole.FOUNDER_ADMIN)
+                    )
+                    "${report.summary} · output=${report.outputPayload.take(240)}"
+                } else {
+                    "Executed $toolName."
+                }
+            }
         }
 
         return ToolExecutionLogEntry(

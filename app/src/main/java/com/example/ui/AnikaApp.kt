@@ -76,6 +76,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.ui.components.StatusPill
 import com.example.ui.components.StatusTone
+import com.example.ui.screens.AiDeveloperAndBaseEngineeringScreen
 import com.example.ui.screens.AiStudioAssistantScreen
 import com.example.ui.screens.AnikaPhoneScreen
 import com.example.ui.screens.AnikaToolsScreen
@@ -136,6 +137,7 @@ const val ROUTE_FACEBOOK_STUDIO = "ai_facebook_studio"
 const val ROUTE_MAINNET_EXECUTION = "mainnet_execution_hub"
 const val ROUTE_WEB3_BROWSER_DRIVE = "web3_browser_drive"
 const val ROUTE_RPC_TELEMETRY_VERIFIER = "base_rpc_telemetry_verifier"
+const val ROUTE_AI_DEVELOPER_CENTER = "ai_developer_center"
 
 private data class AnikaDestination(
     val route: String,
@@ -1155,7 +1157,15 @@ fun AnikaApp(
                                 ifsActions = remember(mainnetViewModel) { mainnetViewModel.buildIfsConnectorActions() },
                                 cdpFactoryActions = remember(mainnetViewModel) { mainnetViewModel.buildCoinbaseFactoryActions() },
                                 universalActions = remember(mainnetViewModel) { mainnetViewModel.buildUniversalPlatformActions() },
-                                sunoIpActions = remember(mainnetViewModel) { mainnetViewModel.buildSunoIpTechActions() }
+                                sunoIpActions = remember(mainnetViewModel) { mainnetViewModel.buildSunoIpTechActions() },
+                                aiDevActions = remember(mainnetViewModel) { mainnetViewModel.buildAiDeveloperWorkbenchActions() }
+                            )
+                        }
+                        composable(ROUTE_AI_DEVELOPER_CENTER) {
+                            AiDeveloperAndBaseEngineeringScreen(
+                                state = mainnetState,
+                                actions = remember(mainnetViewModel) { mainnetViewModel.buildAiDeveloperWorkbenchActions() },
+                                onNavigateBack = { navController.popBackStack() }
                             )
                         }
                         composable(ROUTE_WEB3_BROWSER_DRIVE) {

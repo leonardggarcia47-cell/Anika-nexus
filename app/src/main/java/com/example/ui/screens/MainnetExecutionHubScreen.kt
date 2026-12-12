@@ -94,6 +94,7 @@ import com.example.ui.AssetPortfolioUiActions
 import com.example.ui.CoinbaseFactoryUiActions
 import com.example.ui.IfsConnectorUiActions
 import com.example.ui.SunoIpTechUiActions
+import com.example.ui.AiDeveloperWorkbenchUiActions
 import com.example.ui.UniversalPlatformUiActions
 import com.example.ui.components.CoinbaseContractFactoryTab
 import com.example.ui.components.EducationAndMarineResearchTab
@@ -163,7 +164,8 @@ fun MainnetExecutionHubScreen(
     ifsActions: IfsConnectorUiActions = IfsConnectorUiActions(),
     cdpFactoryActions: CoinbaseFactoryUiActions = CoinbaseFactoryUiActions(),
     universalActions: UniversalPlatformUiActions = UniversalPlatformUiActions(),
-    sunoIpActions: SunoIpTechUiActions = SunoIpTechUiActions()
+    sunoIpActions: SunoIpTechUiActions = SunoIpTechUiActions(),
+    aiDevActions: AiDeveloperWorkbenchUiActions = AiDeveloperWorkbenchUiActions()
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(
@@ -187,7 +189,8 @@ fun MainnetExecutionHubScreen(
         "Docs & E-Sign",
         "Education",
         "Marine Research",
-        "Monitoring & Bus"
+        "Monitoring & Bus",
+        "AI Dev & Base Engineering"
     )
 
     LaunchedEffect(assets.size, vaultPositions.size, trackedTransactions.size, walletAddress) {
@@ -398,6 +401,11 @@ fun MainnetExecutionHubScreen(
                 state = state,
                 actions = universalActions,
                 onRefreshMainnet = onInspectBaseMainnet
+            )
+            21 -> AiDeveloperAndBaseEngineeringScreen(
+                state = state,
+                actions = aiDevActions,
+                onNavigateBack = { selectedTab = 0 }
             )
         }
     }

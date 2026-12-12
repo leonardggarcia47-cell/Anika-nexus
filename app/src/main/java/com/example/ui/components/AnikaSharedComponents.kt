@@ -162,8 +162,17 @@ fun MetricTile(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    tone: StatusTone? = null,
     valueColor: Color = MaterialTheme.colorScheme.secondary
 ) {
+    val resolvedColor = when (tone) {
+        StatusTone.VOLT -> MaterialTheme.colorScheme.primary
+        StatusTone.SUCCESS -> ConfirmedEmerald
+        StatusTone.WARNING -> PendingAmber
+        StatusTone.ERROR -> MaterialTheme.colorScheme.error
+        StatusTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+        null -> valueColor
+    }
     Column(modifier = modifier) {
         Text(
             text = label,
@@ -174,7 +183,7 @@ fun MetricTile(
         Text(
             text = value,
             style = MaterialTheme.typography.titleMedium,
-            color = valueColor,
+            color = resolvedColor,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
